@@ -4214,6 +4214,7 @@ window.Quarto = {
 <span id="cb3-35"><a href="#cb3-35" aria-hidden="true" tabindex="-1"></a>    <span class="at">-Tao</span> results/seqkit/barcodeX_filtered.tsv <span class="at">--threads</span> 1</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 <p>Below are the results for the example file <code>barcode07.fastq.gz</code>. Your own barcode will give different numbers. Your sample most likely has more reads than this example, and the share of reads that pass depends on how the sequencing went.</p>
+<p>This year’s samples were sequenced with a newer sequencing kit, which gives reads with fewer errors. In a test run on this year’s data, chopper kept about 94-97% of the reads in each sample. So you will likely keep a much larger share of your reads than in the <code>barcode07</code> example. This does not mean that you made a mistake.</p>
 <ul>
 <li>Input: 3,785 reads</li>
 <li>Passed filtering: 1,772 reads (47%). This is just under the 50% recommendation from above. For this file, you could loosen the length or quality cutoffs a little. You ideally want to keep 50%-90% of the reads for the downstream analyses, depending on the quality of the data and how many reads you generated.</li>
@@ -4267,6 +4268,7 @@ window.Quarto = {
 </div>
 </div>
 <p>This tells you that with a mean Phred quality of 12, each base has roughly a 6% chance of being incorrect. For a 1,500 bp 16S amplicon you expect 90 errors per sequence with such a quality score. While Nanopore long reads are useful because they capture the full 16S rRNA gene, a high level of errors can make species-level identification unreliable.</p>
+<p>This year’s reads have an average quality of about Q20. With Q20, each base has a 1% chance of being incorrect, which is about 15 errors in a 1,500 bp sequence.</p>
 <p>To classify your filtered Nanopore reads, you use <strong>Minimap2</strong> to map each read against a reference database of 16S rRNA sequences from all the strains used in your lab experiments. Mapping identifies the reference sequence most similar to each read. The read is then aligned base-by-base to the corresponding reference sequence to check for exact matches or mismatches. Depending on the similarity, one or more hits may be recorded for each read.</p>
 <p>Mapping tools like Minimap2 are well-suited for Nanopore data because they tolerate mismatches as well as small insertions and deletions, which are common in error-prone long reads. The output of Minimap2 is a <strong>PAF</strong> (Pairwise mApping Format) file, which contains information about how well each read maps to the reference sequences.</p>
 <p>Some reads match more than one reference sequence (<strong>multi-mappers</strong>). This can happen if the strains have highly similar 16S sequences (for example the different Pseudomonas strains you worked with in the lab). These multi-mapping reads are important to keep in mind when summarizing taxonomic abundances.</p>
@@ -4785,7 +4787,7 @@ window.Quarto = {
 <div class="callout-body-container callout-body">
 <p><strong>Task 1: List your barcodes</strong></p>
 <ul>
-<li>Look at all files from the practical with <code>ls -lh /zfs/omics/projects/education/miceco/data/practical/*.fastq.gz</code>. Find the barcodes that your group prepared.</li>
+<li>Look at all files from the practical with <code>ls -lh /zfs/omics/projects/education/miceco/2026/data/trimmed/*.fastq.gz</code>. Find the barcodes that your group prepared.</li>
 <li>Look at the file sizes too. Is one of your files much smaller than the others? Write it in your notebook, and watch what happens to it in the loop.</li>
 <li>Use <code>nano</code> to make a file <code>barcodes.txt</code> in your <code>data_analysis</code> folder, with one barcode per line. Write the names exactly as in the file names, without <code>.fastq.gz</code>.</li>
 <li>Write the list in your notebook. For each barcode, also write which sample it is (community, day on which you generated the sample, and other relevant information).</li>
@@ -4867,14 +4869,14 @@ window.Quarto = {
 <div class="callout-body-container callout-body">
 <div class="cell">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Task 1: list the barcodes</span></span>
-<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="fu">ls</span> <span class="at">-lh</span> /zfs/omics/projects/education/miceco/data/practical/<span class="pp">*</span>.fastq.gz</span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="fu">ls</span> <span class="at">-lh</span> /zfs/omics/projects/education/miceco/2026/data/trimmed/<span class="pp">*</span>.fastq.gz</span>
 <span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a><span class="fu">nano</span> barcodes.txt</span>
 <span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a><span class="fu">cat</span> barcodes.txt</span>
 <span id="cb16-5"><a href="#cb16-5" aria-hidden="true" tabindex="-1"></a><span class="fu">wc</span> <span class="at">-l</span> barcodes.txt</span>
 <span id="cb16-6"><a href="#cb16-6" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb16-7"><a href="#cb16-7" aria-hidden="true" tabindex="-1"></a><span class="co"># Task 2: copy the fastq files</span></span>
 <span id="cb16-8"><a href="#cb16-8" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> barcode <span class="kw">in</span> <span class="va">$(</span><span class="fu">cat</span> barcodes.txt<span class="va">)</span><span class="kw">;</span> <span class="cf">do</span></span>
-<span id="cb16-9"><a href="#cb16-9" aria-hidden="true" tabindex="-1"></a>    <span class="fu">cp</span> /zfs/omics/projects/education/miceco/data/practical/<span class="va">${barcode}</span>.fastq.gz data</span>
+<span id="cb16-9"><a href="#cb16-9" aria-hidden="true" tabindex="-1"></a>    <span class="fu">cp</span> /zfs/omics/projects/education/miceco/2026/data/trimmed/<span class="va">${barcode}</span>.fastq.gz data</span>
 <span id="cb16-10"><a href="#cb16-10" aria-hidden="true" tabindex="-1"></a><span class="cf">done</span></span>
 <span id="cb16-11"><a href="#cb16-11" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb16-12"><a href="#cb16-12" aria-hidden="true" tabindex="-1"></a><span class="fu">ls</span> <span class="at">-lh</span> data/<span class="pp">*</span>.fastq.gz</span>
@@ -4940,10 +4942,10 @@ window.Quarto = {
 <span id="cb16-72"><a href="#cb16-72" aria-hidden="true" tabindex="-1"></a><span class="fu">less</span> <span class="at">-S</span> results/tables_all/otu_table_genus.tsv</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 <ol type="1">
-<li>If you see more columns than barcodes, an old <code>.paf</code> file is still in <code>results/minimap2/</code>. If you see fewer, a barcode failed in the loop. Scroll back through what the loop printed. For example, chopper printed <code>Kept 0 reads out of 2 reads</code>, the filtered fastq file has 20 bytes and the <code>.paf</code> file has 0 lines. The script then leaves that barcode out of the table.</li>
+<li>If you see more columns than barcodes, an old <code>.paf</code> file is still in <code>results/minimap2/</code>. If you see fewer, a barcode has no counted reads. There are two reasons. First, the barcode failed in the loop. Scroll back through what the loop printed. For example, chopper printed <code>Kept 0 reads out of 2 reads</code>, the filtered fastq file has 20 bytes and the <code>.paf</code> file has 0 lines. Second, the barcode has reads and alignments, but none of them pass the filters of the script (the identity, query coverage and mapping quality cutoffs from your histograms). In 2026, this happened to a barcode with 6 reads and 36 alignments. The script then leaves that barcode out of the table. A very small file can also pass the loop without an error. Then its barcode gets a normal column, but with only a few reads in total (in 2026, the smallest files kept 4 to 15 reads). That is far too few to describe a community. Note the read number in your notebook, and think about whether you can use this sample in your comparisons.</li>
 <li>Yes. The loop runs the same commands on the same file, so your first barcode gets the same numbers again. The new table can have extra rows with 0 for your first barcode: genera that were found only in your other barcodes.</li>
 <li>This depends on your samples. Compare the barcodes with each other. If one barcode has many more unassigned reads than the others, look at its chopper and seqkit numbers.</li>
-<li>You should see no warning. <code>Warning: no seqkit stats found for: ...</code> means that a barcode in <code>results/minimap2/</code> has no row in your seqkit file. Its unassigned reads are then not counted. <code>Warning: no reads counted for: ...</code> means that a barcode had no reads left after filtering. It has no column in the table (see question 1).</li>
+<li>You should see no warning. <code>Warning: no seqkit stats found for: ...</code> means that a barcode in <code>results/minimap2/</code> has no row in your seqkit file. Its unassigned reads are then not counted. <code>Warning: no reads counted for: ...</code> means that no read of a barcode made it into the table: chopper kept no reads, or the script removed all its alignments. It has no column in the table (see question 1).</li>
 </ol>
 </div>
 </div>

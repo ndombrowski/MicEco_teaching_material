@@ -448,11 +448,11 @@ If you want to analyse all your barcodes, not only the largest one, do the [bonu
 
 ```{bash}
 # Check the file size of all barcodes
-ls -lh /zfs/omics/projects/education/miceco/data/practical/*.fastq.gz
+ls -lh /zfs/omics/projects/education/miceco/2026/data/trimmed/*.fastq.gz
 
 # Copy a fastq file to your data folder
-# Replace X with the barcode ID that you used in the practical
-cp /zfs/omics/projects/education/miceco/data/practical/barcodeX.fastq.gz data
+# Replace barcodeX with the name of your file, for example h_bc05
+cp /zfs/omics/projects/education/miceco/2026/data/trimmed/barcodeX.fastq.gz data
 ```
 
 ### I follow the tutorial on my own
@@ -496,7 +496,7 @@ less -S results/seqkit/barcodeX_stats.tsv
 Answers:
 
 - Your average sequence length should be close to the amplicon size of your PCR reaction (about 1,450 bp). Short, broken reads pull the average down. For the example file `barcode07`, avg_len is 1,307 bp, while the median (Q2) is 1,455 bp, and the shortest read has only 7 bp.
-- `num_seqs` is the number of sequences in your FASTQ file. It will be around 2,000-10,000 reads (`barcode07`: 3,785). The actual number will depend on how the sequencing went.
+- `num_seqs` is the number of sequences in your FASTQ file. For most samples this year, it will be around 7,000-47,000 reads. The example file `barcode07` comes from an older sequencing run and has only 3,785 reads. The actual number will depend on how the sequencing went.
 
 **Tip**: Use `\` to split long commands across lines for readability. If you do this, be careful and do NOT add a space after the `\`
 
@@ -667,7 +667,7 @@ This is the read length against read quality plot (`LengthvsQualityScatterPlot_d
 ![](../img/nanoplot.png){width=90%}
 
 - Mean read length ≈ your expected amplicon size, often a bit lower because of short reads. For `barcode07`: 3,785 reads, mean length 1,307 bp, median length 1,455 bp
-- Mean sequence quality ≈ 12–15 (depends on sequencing kit, the higher the better). For `barcode07`: 12.4
+- Mean sequence quality ≈ 12–20 (depends on sequencing kit, the higher the better). For `barcode07`: 12.4. This year's samples were sequenced with a newer kit and have a mean quality of about 20.
 - Plots usually show:
     - A peak around the expected read length
     - A tail of short, incomplete reads

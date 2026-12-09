@@ -86,7 +86,7 @@ quarto render --profile standalone source/llm_usage.qmd
 quarto render --profile noanswers source/cli.qmd -M output-file:cli_noanswers.html
 quarto render --profile noanswers source/hpc_howto.qmd -M output-file:hpc_howto_noanswers.html
 quarto render --profile noanswers source/applied_workflow.qmd -M output-file:applied_workflow_noanswers.html
-quarto render --profile noanswers source/llm_usage.qmd -M output-file:llm_usage_noanswers.html
+#quarto render --profile noanswers source/llm_usage.qmd -M output-file:llm_usage_noanswers.html
 
 cd slides
 quarto render
@@ -101,6 +101,29 @@ quarto render .\source\miceco_analysis.qmd --execute-dir .
 # Render main site: required after standalone renders,
 # copies standalone/source/*.html, slides/*.html and source/miceco_analysis.html into docs/ (see _quarto-site.yml)
 quarto render
+
+# Copy the files for the Canvas upload into ../for_canvas (bash, run in WSL from the repo folder)
+# The number in front shows students the order of the chapters.
+# Copy, not move: the main site and git still need the files in standalone/.
+# Careful: files with the same name in ../for_canvas are replaced.
+mkdir -p ../for_canvas
+
+# With answers (terminal, documentation and hpc_intro have no answer boxes)
+cp standalone/source/terminal.html          ../for_canvas/1_terminal_setup.html
+cp standalone/source/documentation.html     ../for_canvas/2_documentation.html
+cp standalone/source/cli.html               ../for_canvas/3_cli_answers.html
+cp standalone/source/hpc_intro.html         ../for_canvas/4_hpc_intro.html
+cp standalone/source/hpc_howto.html         ../for_canvas/5_hpc_howto_answers.html
+cp standalone/source/applied_workflow.html  ../for_canvas/6_applied_workflow_answers.html
+cp standalone/source/llm_usage.html         ../for_canvas/7_llm_usage_answers.html
+
+# Without answers
+cp standalone_noanswers/source/cli_noanswers.html               ../for_canvas/3_cli_no_answers.html
+cp standalone_noanswers/source/hpc_howto_noanswers.html         ../for_canvas/5_hpc_howto_no_answers.html
+cp standalone_noanswers/source/applied_workflow_noanswers.html  ../for_canvas/6_applied_workflow_no_answers.html
+
+# Look at the result: 10 files expected
+ls -la ../for_canvas
 ```
 
 ::: {.callout-question .callout-warning collapse=false}

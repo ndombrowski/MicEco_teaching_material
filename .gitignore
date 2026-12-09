@@ -11,6 +11,8 @@ CLAUDE.md
 PLAN.md
 to_run.md
 standalone_noanswers/
+# student notebook template: draft, shared with the course coordinator first
+source/notebook_template.qmd
 # analysis_results: keep only small tables in git
 analysis_results/**/mapping_counts/
 analysis_results/**/*.paf

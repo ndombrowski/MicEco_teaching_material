@@ -761,7 +761,7 @@ library(tidyverse)
 library(patchwork) 
 
 df_wide <- read_tsv("analysis_results/2025_testrun/tables/otu_table_genus.tsv")
-mapping <- read_csv("data/metadata.csv") 
+mapping <- read_csv("data/metadata_2025.csv")
 
 #expected <- read_csv("data/expected.csv")
 ```
@@ -798,7 +798,7 @@ df_all <- merge(df, mapping, by.x = "barcode", by.y = "unique_barcode", all.y = 
 
 ```{r}
 #| eval: true
-# Barcodes in metadata.csv without reads (all.y = TRUE) get 0 instead of NA
+# Barcodes in metadata_2025.csv without reads (all.y = TRUE) get 0 instead of NA
 df_h <- df_all |>
     filter(microbes_used == "h") |>
     mutate(counts = replace_na(counts, 0),

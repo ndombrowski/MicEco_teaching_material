@@ -41,6 +41,32 @@ Unlike macOS or Linux, Windows doesn’t include a Unix-style terminal by defaul
     - Uses Ubuntu by default, which includes Bash and all standard Linux tools
     - Installation guide: [ Microsoft WSL install instructions](https://learn.microsoft.com/en-us/windows/wsl/install)
 
+
+#### Windows + MobaXterm: choose a permanent folder
+
+::: callout-important
+## MobaXterm users: do this step, or you may lose your work
+
+Depending on the edition, MobaXterm deletes your files when you close it. Follow the steps below once, right after you install MobaXterm.
+:::
+
+MobaXterm keeps two things in folders that you can choose:
+
+-   Your **home directory**: your personal folder in the terminal, which MobaXterm calls `/home/mobaxterm`. This is where you work during the tutorial.
+-   The **root directory** `/`: the system part of the terminal. Extra programs that you install into MobaXterm (for example the text editor `nano`) are stored here.
+
+Depending on the edition, MobaXterm keeps both in a temporary folder and **deletes them when you close MobaXterm** (the portable edition does this by default). Then all your work from day 1 would be gone on day 2, and you would have to install extra programs again every time. To prevent this, tell MobaXterm to use a normal folder on your computer. This has an extra advantage: you can find all your files from the tutorial in File Explorer.
+
+1.  **Make a new folder.** Open File Explorer and go to **This PC**, then the **C: drive**, then **Users**, then the folder with your user name. Make a new folder there and call it `MobaXterm_home`. The full path is then `C:\Users\YourUserName\MobaXterm_home`.
+2.  **Tell MobaXterm to use it.** In MobaXterm, click on **Settings** in the top toolbar, then **Configuration**, and go to the **General** tab. Choose your new folder in two places:
+    -   Next to **Terminal home directory**, click on the yellow folder icon and choose `MobaXterm_home`.
+    -   Next to **Terminal root (/) directory**, click on the yellow folder icon and choose `MobaXterm_home` as well.
+    -   MobaXterm then shows the folders as `_ProfileDir_\MobaXterm_home` and `_ProfileDir_\MobaXterm_home\slash`. That is fine: `_ProfileDir_` is MobaXterm's short name for `C:\Users\YourUserName`.
+3.  Click **OK**. Close MobaXterm and open it again.
+
+Why I would not recommend setting this to the Desktop or the Documents folder: On many computers, these folders are synced with **OneDrive**. OneDrive tries to upload every file you make there, and sequencing data can get large. A folder directly in your user folder is not synced.
+
+
 ### Mac
 
 Every Mac comes with a terminal. You do not need to install anything. To open it, do one of these:
@@ -62,7 +88,7 @@ Every Linux system comes with a terminal, and the shell is usually bash. You do 
 
 When the terminal is open, you should see a window with a **prompt**, similar to the one below. Your prompt will show your own user name and computer name, and the colors may be different.
 
-![](../img/terminal.png)
+![](../img/terminal_old.png)
 
 Type the command below in your terminal and press Enter. Type it exactly as it is shown. Capital letters matter.
 

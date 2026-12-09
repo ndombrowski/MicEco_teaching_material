@@ -138,6 +138,8 @@ srun --ntasks=1 --cpus-per-task=1 --mem=5G --time=00:10:00 seqkit stats results/
 
 Below are the results for the example file `barcode07.fastq.gz`. Your own barcode will give different numbers. Your sample most likely has more reads than this example, and the share of reads that pass depends on how the sequencing went.
 
+This year's samples were sequenced with a newer sequencing kit, which gives reads with fewer errors. In a test run on this year's data, chopper kept about 94-97% of the reads in each sample. So you will likely keep a much larger share of your reads than in the `barcode07` example. This does not mean that you made a mistake.
+
 - Input: 3,785 reads
 - Passed filtering: 1,772 reads (47%). This is just under the 50% recommendation from above. For this file, you could loosen the length or quality cutoffs a little. You ideally want to keep 50%-90% of the reads for the downstream analyses, depending on the quality of the data and how many reads you generated.
 
@@ -182,6 +184,8 @@ message("Error rate: ", round(percent_error, 2), "%")
 ```
 
 This tells you that with a mean Phred quality of 12, each base has roughly a 6% chance of being incorrect. For a 1,500 bp 16S amplicon you expect 90 errors per sequence with such a quality score. While Nanopore long reads are useful because they capture the full 16S rRNA gene, a high level of errors can make species-level identification unreliable.
+
+This year's reads have an average quality of about Q20. With Q20, each base has a 1% chance of being incorrect, which is about 15 errors in a 1,500 bp sequence.
 
 To classify your filtered Nanopore reads, you use **Minimap2** to map each read against a reference database of 16S rRNA sequences from all the strains used in your lab experiments. Mapping identifies the reference sequence most similar to each read. The read is then aligned base-by-base to the corresponding reference sequence to check for exact matches or mismatches. Depending on the similarity, one or more hits may be recorded for each read.
 
@@ -552,7 +556,7 @@ Hint: run `python scripts/paf_to_matrix.py -h` and read what `-i` and `-s` expec
 
 **Task 1: List your barcodes**
 
-- Look at all files from the practical with `ls -lh /zfs/omics/projects/education/miceco/data/practical/*.fastq.gz`. Find the barcodes that your group prepared.
+- Look at all files from the practical with `ls -lh /zfs/omics/projects/education/miceco/2026/data/trimmed/*.fastq.gz`. Find the barcodes that your group prepared.
 - Look at the file sizes too. Is one of your files much smaller than the others? Write it in your notebook, and watch what happens to it in the loop.
 - Use `nano` to make a file `barcodes.txt` in your `data_analysis` folder, with one barcode per line. Write the names exactly as in the file names, without `.fastq.gz`.
 - Write the list in your notebook. For each barcode, also write which sample it is (community, day on which you generated the sample, and other relevant information).
@@ -633,14 +637,14 @@ Write the answers in your notebook. Then go through "Before you hand in" again.
 
 ```{bash}
 # Task 1: list the barcodes
-ls -lh /zfs/omics/projects/education/miceco/data/practical/*.fastq.gz
+ls -lh /zfs/omics/projects/education/miceco/2026/data/trimmed/*.fastq.gz
 nano barcodes.txt
 cat barcodes.txt
 wc -l barcodes.txt
 
 # Task 2: copy the fastq files
 for barcode in $(cat barcodes.txt); do
-    cp /zfs/omics/projects/education/miceco/data/practical/${barcode}.fastq.gz data
+    cp /zfs/omics/projects/education/miceco/2026/data/trimmed/${barcode}.fastq.gz data
 done
 
 ls -lh data/*.fastq.gz
@@ -706,10 +710,10 @@ conda deactivate
 less -S results/tables_all/otu_table_genus.tsv
 ```
 
-1. If you see more columns than barcodes, an old `.paf` file is still in `results/minimap2/`. If you see fewer, a barcode failed in the loop. Scroll back through what the loop printed. For example, chopper printed `Kept 0 reads out of 2 reads`, the filtered fastq file has 20 bytes and the `.paf` file has 0 lines. The script then leaves that barcode out of the table.
+1. If you see more columns than barcodes, an old `.paf` file is still in `results/minimap2/`. If you see fewer, a barcode has no counted reads. There are two reasons. First, the barcode failed in the loop. Scroll back through what the loop printed. For example, chopper printed `Kept 0 reads out of 2 reads`, the filtered fastq file has 20 bytes and the `.paf` file has 0 lines. Second, the barcode has reads and alignments, but none of them pass the filters of the script (the identity, query coverage and mapping quality cutoffs from your histograms). In 2026, this happened to a barcode with 6 reads and 36 alignments. The script then leaves that barcode out of the table. A very small file can also pass the loop without an error. Then its barcode gets a normal column, but with only a few reads in total (in 2026, the smallest files kept 4 to 15 reads). That is far too few to describe a community. Note the read number in your notebook, and think about whether you can use this sample in your comparisons.
 2. Yes. The loop runs the same commands on the same file, so your first barcode gets the same numbers again. The new table can have extra rows with 0 for your first barcode: genera that were found only in your other barcodes.
 3. This depends on your samples. Compare the barcodes with each other. If one barcode has many more unassigned reads than the others, look at its chopper and seqkit numbers.
-4. You should see no warning. `Warning: no seqkit stats found for: ...` means that a barcode in `results/minimap2/` has no row in your seqkit file. Its unassigned reads are then not counted. `Warning: no reads counted for: ...` means that a barcode had no reads left after filtering. It has no column in the table (see question 1).
+4. You should see no warning. `Warning: no seqkit stats found for: ...` means that a barcode in `results/minimap2/` has no row in your seqkit file. Its unassigned reads are then not counted. `Warning: no reads counted for: ...` means that no read of a barcode made it into the table: chopper kept no reads, or the script removed all its alignments. It has no column in the table (see question 1).
 :::
 :::
 
