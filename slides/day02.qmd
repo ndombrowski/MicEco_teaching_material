@@ -348,8 +348,44 @@ counts_extra |>
     heading.align = "left",
     table.font.size = pct(70),
     table.border.top.style = "none",
-    table.border.top.width = px(0)   
-  ) 
+    table.border.top.width = px(0)
+  )
+```
+:::
+
+
+:::{.fragment .absolute top="420"}
+```{r}
+counts_rel <- counts_extra |>
+  mutate(across(starts_with("C"), ~ .x / .x[taxon == "total"] * 100))
+
+counts_rel |>
+  gt() |>
+  tab_header(title = html("Relative abundance (%)")) |>
+  fmt_number(columns = starts_with("C"), decimals = 1) |>
+  tab_style(
+    style = list(cell_fill(color = "grey95")),
+    locations = cells_body(columns = C1_rep1:C1_rep3)
+  ) |>
+  tab_style(
+    style = list(cell_fill(color = "grey85")),
+    locations = cells_body(columns = C2_rep1:C2_rep3)
+  ) |>
+  tab_style(
+    style = list(cell_fill(color = "white")),
+    locations = cells_body(rows = taxon == "total")
+  ) |>
+  cols_align(
+    align = "center",
+    columns = starts_with("C")
+  ) |>
+  tab_options(
+    table.align = "left",
+    heading.align = "left",
+    table.font.size = pct(70),
+    table.border.top.style = "none",
+    table.border.top.width = px(0)
+  )
 ```
 :::
 

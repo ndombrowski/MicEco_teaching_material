@@ -122,6 +122,10 @@ cp standalone_noanswers/source/cli_noanswers.html               ../for_canvas/3_
 cp standalone_noanswers/source/hpc_howto_noanswers.html         ../for_canvas/5_hpc_howto_no_answers.html
 cp standalone_noanswers/source/applied_workflow_noanswers.html  ../for_canvas/6_applied_workflow_no_answers.html
 
+# Slides
+cp slides/day01.html  ../for_canvas/slides_day01.html
+cp slides/day02.html  ../for_canvas/slides_day02.html
+
 # Look at the result: 10 files expected
 ls -la ../for_canvas
 ```
