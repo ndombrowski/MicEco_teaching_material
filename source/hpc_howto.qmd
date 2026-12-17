@@ -79,6 +79,9 @@ ls -lh
 # Run the Crunchomics installation script
 /zfs/omics/software/script/omics_install_script
 
+# Run the following so that the changes are activated
+source ~/.bashrc
+
 # Check if something changed
 # You now should see the personal folder inside your home directory 
 ls -lh
@@ -143,8 +146,9 @@ Here:
 The installer has now put conda into your personal folder, but bash does not know about it yet. The next command adds a few lines to your `~/.bashrc` file. This file contains settings that bash reads every time you log in. With these lines, bash can find conda from now on:
 
 ```{bash}
-# Set up conda for bash (only needed once)
+# Set up conda and mamba for bash
 /zfs/omics/personal/$USER/miniforge3/bin/conda init
+/zfs/omics/personal/$USER/miniforge3/bin/mamba init
 
 # Read the new settings without logging out and in again
 source ~/.bashrc

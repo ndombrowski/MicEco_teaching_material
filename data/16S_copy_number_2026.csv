@@ -1,0 +1,13 @@
+strain_id,genus,n_16S_annotation,n_amplicons,copies_used,amplicon_length_min,amplicon_length_max,assembly,note
+GCF_000009425,Lactococcus,6,6,6,1509,1509,complete,
+GCF_000253315,Streptococcus,6,6,6,1510,1510,complete,
+GCF_000714595,Escherichia,9,6,6,1470,1504,complete,3 annotated 16S copies give no amplicon
+GCF_002055965,Bacillus,10,10,10,1511,1512,complete,New in 2026. Each amplicon lies inside one annotated 16S gene
+GCF_014058685,Lactobacillus,7,7,7,1535,1535,complete,
+LjRoot303,Streptomyces,1,1,1,1448,1448,draft,
+LjRoot44,Microbacterium,1,1,1,1487,1487,draft,
+LjRoot59,Pseudomonas,1,1,1,1499,1499,draft,
+LjRoot60,Pseudoxanthomonas,1,1,1,1507,1507,draft,
+Root401,Pseudomonas,1,1,1,1499,1499,draft,
+Root68,Pseudomonas,1,0,1,1386,1386,draft,No amplicon from the genome. Amplicon length from the AT-sphere 16S. copies_used from the AT-sphere 16S file
+Root935,Flavobacterium,1,1,1,1476,1476,draft,

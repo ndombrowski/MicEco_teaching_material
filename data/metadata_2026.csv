@@ -1,0 +1,49 @@
+unique_barcode,barcode,microbes_used,group_code,groupID,lab_sample_ID,community,d,replicate,sample,strains_lab,strain_ids,genera,ratio,condition,temperature_C,lab_notes
+h_bc01,1,h,MRS,g1,1.1,MRS_c1,NA,r1,MRS_c1_r1,LL;SS;EC;BS,GCF_000009425;GCF_000253315;GCF_000714595;GCF_002055965,Lactococcus;Streptococcus;Escherichia;Bacillus,1:1:1:1,NA,NA,"LL:SS:EC:BS with the ratio 1:1:1:1"
+h_bc02,2,h,MRS,g1,1.2,MRS_c1,NA,r2,MRS_c1_r2,LL;SS;EC;BS,GCF_000009425;GCF_000253315;GCF_000714595;GCF_002055965,Lactococcus;Streptococcus;Escherichia;Bacillus,1:1:1:1,NA,NA,"LL:SS:EC:BS with the ratio 1:1:1:1"
+h_bc03,3,h,MRS,g1,1.3,MRS_c1,NA,r3,MRS_c1_r3,LL;SS;EC;BS,GCF_000009425;GCF_000253315;GCF_000714595;GCF_002055965,Lactococcus;Streptococcus;Escherichia;Bacillus,1:1:1:1,NA,NA,"LL:SS:EC:BS with the ratio 1:1:1:1"
+h_bc04,4,h,MRS,g1,5.1,MRS_c2,NA,r1,MRS_c2_r1,LL;SS;EC;BS,GCF_000009425;GCF_000253315;GCF_000714595;GCF_002055965,Lactococcus;Streptococcus;Escherichia;Bacillus,1:5:1:1,NA,NA,"LL:SS:EC:BS with the ratio 1:5:1:1"
+h_bc05,5,h,MRS,g1,5.2,MRS_c2,NA,r2,MRS_c2_r2,LL;SS;EC;BS,GCF_000009425;GCF_000253315;GCF_000714595;GCF_002055965,Lactococcus;Streptococcus;Escherichia;Bacillus,1:5:1:1,NA,NA,"LL:SS:EC:BS with the ratio 1:5:1:1"
+h_bc06,6,h,MRS,g1,5.3,MRS_c2,NA,r3,MRS_c2_r3,LL;SS;EC;BS,GCF_000009425;GCF_000253315;GCF_000714595;GCF_002055965,Lactococcus;Streptococcus;Escherichia;Bacillus,1:5:1:1,NA,NA,"LL:SS:EC:BS with the ratio 1:5:1:1"
+h_bc07,7,h,MM,g2,1,MM_c1,NA,r1,MM_c1_r1,LL;EC,GCF_000009425;GCF_000714595,Lactococcus;Escherichia,1:1,NA,NA,"EC:LL with ratio 1:1"
+h_bc08,8,h,MM,g2,2,MM_c1,NA,r2,MM_c1_r2,LL;EC,GCF_000009425;GCF_000714595,Lactococcus;Escherichia,1:1,NA,NA,"EC:LL with ratio 1:1"
+h_bc09,9,h,MM,g2,3,MM_c2,NA,r1,MM_c2_r1,EC;BS,GCF_000714595;GCF_002055965,Escherichia;Bacillus,1:1,NA,NA,"BS:EC with ratio 1:1"
+h_bc10,10,h,MM,g2,4,MM_c2,NA,r2,MM_c2_r2,EC;BS,GCF_000714595;GCF_002055965,Escherichia;Bacillus,1:1,NA,NA,"BS:EC with ratio 1:1"
+h_bc11,11,h,MM,g2,5,MM_c3,NA,r1,MM_c3_r1,LL;BS,GCF_000009425;GCF_002055965,Lactococcus;Bacillus,1:1,NA,NA,"BS:LL with ratio 1:1"
+h_bc12,12,h,MM,g2,6,MM_c3,NA,r2,MM_c3_r2,LL;BS,GCF_000009425;GCF_002055965,Lactococcus;Bacillus,1:1,NA,NA,"BS:LL with ratio 1:1"
+h_bc13,13,h,FP,g3,1,FP_c1,NA,r1,FP_c1_r1,LL;EC;BS,GCF_000009425;GCF_000714595;GCF_002055965,Lactococcus;Escherichia;Bacillus,1:1:1,pH 7,NA,"EC:LL:BS with the ratio 1:1:1 pH 7"
+h_bc14,14,h,FP,g3,2,FP_c1,NA,r2,FP_c1_r2,LL;EC;BS,GCF_000009425;GCF_000714595;GCF_002055965,Lactococcus;Escherichia;Bacillus,1:1:1,pH 7,NA,"EC:LL:BS with the ratio 1:1:1 pH 7"
+h_bc15,15,h,FP,g3,3,FP_c1,NA,r3,FP_c1_r3,LL;EC;BS,GCF_000009425;GCF_000714595;GCF_002055965,Lactococcus;Escherichia;Bacillus,1:1:1,pH 7,NA,"EC:LL:BS with the ratio 1:1:1 pH 7"
+h_bc16,16,h,FP,g3,4,FP_c2,NA,r1,FP_c2_r1,LL;EC;BS,GCF_000009425;GCF_000714595;GCF_002055965,Lactococcus;Escherichia;Bacillus,1:1:1,pH 5-6,NA,"EC:LL:BS with the ratio 1:1:1 pH 5-6"
+h_bc17,17,h,FP,g3,5,FP_c2,NA,r2,FP_c2_r2,LL;EC;BS,GCF_000009425;GCF_000714595;GCF_002055965,Lactococcus;Escherichia;Bacillus,1:1:1,pH 5-6,NA,"EC:LL:BS with the ratio 1:1:1 pH 5-6"
+h_bc18,18,h,FP,g3,6,FP_c2,NA,r3,FP_c2_r3,LL;EC;BS,GCF_000009425;GCF_000714595;GCF_002055965,Lactococcus;Escherichia;Bacillus,1:1:1,pH 5-6,NA,"EC:LL:BS with the ratio 1:1:1 pH 5-6"
+h_bc19,19,h,YT,g4,cult1,YT_c1,NA,r1,YT_c1_r1,LL;SS;EC;BS,GCF_000009425;GCF_000253315;GCF_000714595;GCF_002055965,Lactococcus;Streptococcus;Escherichia;Bacillus,1:1:1:1,LL inoculated 1 h before SS/EC/BS,NA,"LL:SS:EC:BS with the ratio 1:1:1:1, but LL inocculated 1hr before adding SS:EC:BS"
+h_bc20,20,h,YT,g4,cult2,YT_c1,NA,r2,YT_c1_r2,LL;SS;EC;BS,GCF_000009425;GCF_000253315;GCF_000714595;GCF_002055965,Lactococcus;Streptococcus;Escherichia;Bacillus,1:1:1:1,LL inoculated 1 h before SS/EC/BS,NA,"LL:SS:EC:BS with the ratio 1:1:1:1, but LL inocculated 1hr before adding SS:EC:BS"
+h_bc21,21,h,YT,g4,cult3,YT_c1,NA,r3,YT_c1_r3,LL;SS;EC;BS,GCF_000009425;GCF_000253315;GCF_000714595;GCF_002055965,Lactococcus;Streptococcus;Escherichia;Bacillus,1:1:1:1,LL inoculated 1 h before SS/EC/BS,NA,"LL:SS:EC:BS with the ratio 1:1:1:1, but LL inocculated 1hr before adding SS:EC:BS"
+h_bc22,22,h,YT*,ctrl,DO1,ctrl_h,d0,r1,ctrl_h_r1,LL;SS;EC;BS,GCF_000009425;GCF_000253315;GCF_000714595;GCF_002055965,Lactococcus;Streptococcus;Escherichia;Bacillus,1:1:1:1,Day 0 control made by supervisors,NA,"Day 0 (made by supervisors) control with all bacteria in 1:1:1:1 ratio"
+h_bc23,23,h,YT*,ctrl,DO2,ctrl_h,d0,r2,ctrl_h_r2,LL;SS;EC;BS,GCF_000009425;GCF_000253315;GCF_000714595;GCF_002055965,Lactococcus;Streptococcus;Escherichia;Bacillus,1:1:1:1,Day 0 control made by supervisors,NA,"Day 0 (made by supervisors) control with all bacteria in 1:1:1:1 ratio"
+h_bc24,24,h,YT*,ctrl,DO3,ctrl_h,d0,r3,ctrl_h_r3,LL;SS;EC;BS,GCF_000009425;GCF_000253315;GCF_000714595;GCF_002055965,Lactococcus;Streptococcus;Escherichia;Bacillus,1:1:1:1,Day 0 control made by supervisors,NA,"Day 0 (made by supervisors) control with all bacteria in 1:1:1:1 ratio"
+p_bc01,1,p,EEA,g5,1A,EEA_c1,NA,r1,EEA_c1_r1,Lj44;Lj59;Lj60,LjRoot44;LjRoot59;LjRoot60,Microbacterium;Pseudomonas;Pseudoxanthomonas,NA,NA,25,NA
+p_bc02,2,p,EEA,g5,1B,EEA_c1,NA,r2,EEA_c1_r2,Lj44;Lj59;Lj60,LjRoot44;LjRoot59;LjRoot60,Microbacterium;Pseudomonas;Pseudoxanthomonas,NA,NA,25,NA
+p_bc03,3,p,EEA,g5,1C,EEA_c1,NA,r3,EEA_c1_r3,Lj44;Lj59;Lj60,LjRoot44;LjRoot59;LjRoot60,Microbacterium;Pseudomonas;Pseudoxanthomonas,NA,NA,25,NA
+p_bc04,4,p,EEA,g5,2A,EEA_c2,NA,r1,EEA_c2_r1,Lj59;At401;At935,LjRoot59;Root401;Root935,Pseudomonas;Pseudomonas;Flavobacterium,NA,NA,25,NA
+p_bc05,5,p,EEA,g5,2B,EEA_c2,NA,r2,EEA_c2_r2,Lj59;At401;At935,LjRoot59;Root401;Root935,Pseudomonas;Pseudomonas;Flavobacterium,NA,NA,25,NA
+p_bc06,6,p,EEA,g5,2C,EEA_c2,NA,r3,EEA_c2_r3,Lj59;At401;At935,LjRoot59;Root401;Root935,Pseudomonas;Pseudomonas;Flavobacterium,NA,NA,25,NA
+p_bc07,7,p,EEA,g5,3A,EEA_c3,NA,r1,EEA_c3_r1,Lj44;Lj59;At935,LjRoot44;LjRoot59;Root935,Microbacterium;Pseudomonas;Flavobacterium,NA,NA,25,NA
+p_bc08,8,p,EEA,g5,3B,EEA_c3,NA,r2,EEA_c3_r2,Lj44;Lj59;At935,LjRoot44;LjRoot59;Root935,Microbacterium;Pseudomonas;Flavobacterium,NA,NA,25,NA
+p_bc09,9,p,EEA,g5,3C,EEA_c3,NA,r3,EEA_c3_r3,Lj44;Lj59;At935,LjRoot44;LjRoot59;Root935,Microbacterium;Pseudomonas;Flavobacterium,NA,NA,25,NA
+p_bc10,10,p,ER,g6,4A,ER_c1,NA,r1,ER_c1_r1,Lj59;At401,LjRoot59;Root401,Pseudomonas;Pseudomonas,NA,NA,25,NA
+p_bc11,11,p,ER,g6,4B,ER_c1,NA,r2,ER_c1_r2,Lj59;At401,LjRoot59;Root401,Pseudomonas;Pseudomonas,NA,NA,25,NA
+p_bc12,12,p,ER,g6,4C,ER_c1,NA,r3,ER_c1_r3,Lj59;At401,LjRoot59;Root401,Pseudomonas;Pseudomonas,NA,NA,25,NA
+p_bc13,13,p,ER,g6,5A,ER_c2,NA,r1,ER_c2_r1,Lj44;Lj59;At401,LjRoot44;LjRoot59;Root401,Microbacterium;Pseudomonas;Pseudomonas,NA,NA,25,NA
+p_bc14,14,p,ER,g6,5B,ER_c2,NA,r2,ER_c2_r2,Lj44;Lj59;At401,LjRoot44;LjRoot59;Root401,Microbacterium;Pseudomonas;Pseudomonas,NA,NA,25,NA
+p_bc15,15,p,ER,g6,5C,ER_c2,NA,r3,ER_c2_r3,Lj44;Lj59;At401,LjRoot44;LjRoot59;Root401,Microbacterium;Pseudomonas;Pseudomonas,NA,NA,25,NA
+p_bc16,16,p,TJ,g7,"6,1",TJ_c1,NA,r1,TJ_c1_r1,Lj44;At401;At935,LjRoot44;Root401;Root935,Microbacterium;Pseudomonas;Flavobacterium,NA,NA,30,NA
+p_bc17,17,p,TJ,g7,"6,2",TJ_c1,NA,r2,TJ_c1_r2,Lj44;At401;At935,LjRoot44;Root401;Root935,Microbacterium;Pseudomonas;Flavobacterium,NA,NA,30,NA
+p_bc18,18,p,TJ,g7,"6,3",TJ_c1,NA,r3,TJ_c1_r3,Lj44;At401;At935,LjRoot44;Root401;Root935,Microbacterium;Pseudomonas;Flavobacterium,NA,NA,30,NA
+p_bc19,19,p,TJ,g7,"7,1",TJ_c2,NA,r1,TJ_c2_r1,Lj44;Lj59;At935,LjRoot44;LjRoot59;Root935,Microbacterium;Pseudomonas;Flavobacterium,NA,NA,30,NA
+p_bc20,20,p,TJ,g7,"7,2",TJ_c2,NA,r2,TJ_c2_r2,Lj44;Lj59;At935,LjRoot44;LjRoot59;Root935,Microbacterium;Pseudomonas;Flavobacterium,NA,NA,30,NA
+p_bc21,21,p,TJ,g7,"7,3",TJ_c2,NA,r3,TJ_c2_r3,Lj44;Lj59;At935,LjRoot44;LjRoot59;Root935,Microbacterium;Pseudomonas;Flavobacterium,NA,NA,30,NA
+p_bc22,22,p,TJ,ctrl,"8,1",ctrl_p,d0,r1,ctrl_p_r1,Lj44;Lj59;Lj60;At401;At935,LjRoot44;LjRoot59;LjRoot60;Root401;Root935,Microbacterium;Pseudomonas;Pseudoxanthomonas;Pseudomonas;Flavobacterium,1:1:1:1:1,Equal mix of all 5 strains without growth (control for OD to DNA conversion and PCR/sequencing efficiency),NA,NA
+p_bc23,23,p,TJ,ctrl,"8,2",ctrl_p,d0,r2,ctrl_p_r2,Lj44;Lj59;Lj60;At401;At935,LjRoot44;LjRoot59;LjRoot60;Root401;Root935,Microbacterium;Pseudomonas;Pseudoxanthomonas;Pseudomonas;Flavobacterium,1:1:1:1:1,Equal mix of all 5 strains without growth (control for OD to DNA conversion and PCR/sequencing efficiency),NA,NA
+p_bc24,24,p,TJ,ctrl,"8,3",ctrl_p,d0,r3,ctrl_p_r3,Lj44;Lj59;Lj60;At401;At935,LjRoot44;LjRoot59;LjRoot60;Root401;Root935,Microbacterium;Pseudomonas;Pseudoxanthomonas;Pseudomonas;Flavobacterium,1:1:1:1:1,Equal mix of all 5 strains without growth (control for OD to DNA conversion and PCR/sequencing efficiency),NA,NA

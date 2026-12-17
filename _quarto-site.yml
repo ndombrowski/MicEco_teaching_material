@@ -3,3 +3,4 @@ project:
     - /standalone/source/*html
     - /slides/*html
     - /source/miceco_analysis.html
+    - /source/test_run_2026.html

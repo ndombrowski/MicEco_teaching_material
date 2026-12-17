@@ -98,8 +98,13 @@ cd ..
 # Page address: https://ndombrowski.github.io/MicEco_teaching_material/source/miceco_analysis.html
 quarto render .\source\miceco_analysis.qmd --execute-dir .
 
+# Analysis of this year's student data (record of the 2026 dataset, not linked from the chapters)
+# Public only after the presentations. Reads analysis_results/2026_practical/ and data/metadata_2026.csv.
+# Page address: https://ndombrowski.github.io/MicEco_teaching_material/source/test_run_2026.html
+quarto render .\source\test_run_2026.qmd --execute-dir .
+
 # Render main site: required after standalone renders,
-# copies standalone/source/*.html, slides/*.html and source/miceco_analysis.html into docs/ (see _quarto-site.yml)
+# copies standalone/source/*.html, slides/*.html, source/miceco_analysis.html and source/test_run_2026.html into docs/ (see _quarto-site.yml)
 quarto render
 
 # Copy the files for the Canvas upload into ../for_canvas (bash, run in WSL from the repo folder)

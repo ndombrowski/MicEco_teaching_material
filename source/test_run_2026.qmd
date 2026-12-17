@@ -1,0 +1,1559 @@
+---
+author: Nina Dombrowski
+date-modified: last-modified
+date: 12/07/2026
+
+format:
+  html:
+    toc: true
+    embed-resources: true
+    df-print: paged
+
+execute:
+  eval: false
+
+engine: knitr
+---
+
+# Workflow to analyse MicEco 2026 data
+
+## Project description
+
+Different combinations of microbial strains were mixed to test their interactions in liquid culture. After growth, DNA was isolated, the full-length 16S rRNA gene amplified and sequenced using Nanopore sequencing. The goal of this workflow is to:
+
+- Assess the quality of sequence reads
+- Perform quality cleaning
+- Map the filtered read to a reference 16S database
+- Generate a count table
+
+Sample info:
+
+- 24+24 samples were generated from different combinations of human and plant-related bacterial strains.
+- These samples still contain the barcode. To align with the practical, these will be removed with porechop and these files will be provided to the students
+
+Metadata.csv:
+
+- unique_barcode is h_bc01–h_bc24 and p_bc01–p_bc24
+-  microbes_used is h or p
+- group_code is the lab's code (MRS, MM, FP, YT, EEA, ER, TJ)
+- groupID is g1–g7, plus ctrl for the two control mixtures (h_bc22–24 and p_bc22–24)
+- community is numbered inside each group, for example MRS_c2 or TJ_c2. 
+- lab_sample_ID keeps the original ID (1.1, cult1, 4A, "6,1").
+- strains_lab, strain_ids and genera list the strains with ; between them. genera has one entry per strain, so it can show Pseudomonas twice.
+- ratio and condition (pH, LL inoculated 1 h earlier) come from the Human file. temperature_C comes from the Plant file. lab_notes keeps the raw Human note text.
+
+Inferences done for the metadata (not confirmed by the lab):
+
+- Strain abbreviations: LL, SS, EC and BS → Lactococcus, Streptococcus, Escherichia, Bacillus. Lj44/59/60 → LjRoot44/59/60. At401/At935 → Root401/Root935. Each one matches exactly one community strain in strains_2026.tsv.
+- Day: h_bc22–24 and p_bc22–24 are controls without growth and are set to d0. All other rows are NA
+- Controls: community ctrl_h (lab group code YT*) and ctrl_p (lab group code TJ), both groupID ctrl. The plant control is an equal mix of all 5 strains without growth, to correct for unequal OD to DNA conversion and PCR/sequencing efficiency (course coordinator, 2026-12-08). Its temperature is set to NA, although the lab file says 30, because it was not grown
+- Community numbers restart inside each group. The plant lab file numbers communities 1–8 across groups, so ER_c1 = lab community 4 and TJ_c1–c3 = lab communities 6–8. lab_sample_ID keeps the link.
+- Replicates: A/B/C, ,1/,2/,3 and R1–R3 are all written as r1–r3.
+- Strain order: strains are sorted into one fixed order so that communities are easy to compare. Human: LL, SS, EC, BS. This only touched 1:1 and 1:1:1 ratios, so no ratio changed meaning. The MRS ratios keep the lab's LL:SS:EC:BS order. Plant: Lj44, Lj59, Lj60, At401, At935 (the plant file gives no ratios).
+- condition is a short form of the lab note; the raw text is in lab_notes.
+- NA means "not in the lab file" (e.g. temperature for human samples, ratio for plant samples).
+
+Note on how data/metadata.csv was generated (08.12.2026): the sample information was uploaded on Canvas in two non-standardized formats (data/SynCom_metadata_Human.xlsx for human, data/annotated-PCR_metadata_plants.pdf for plant). Because the files were small and very different, they were combined by hand rather than with a script: Claude Code (Opus 5.5) read both files and wrote the combined table, and I checked all rows against the two source files. This was a reformatting step, not part of the data analysis. The inferences made during this step are listed above.
+
+## Dependencies
+
+Analyses were executed on AlmaLinux 8.10 (x86_64), that info was extracted via `uname -a` and `cat /etc/os-release`. The used software is:
+
+- seqkit v2.7.0
+- nanoplot v1.48.0
+- porechop v0.2.4
+- chopper v0.15.0
+- minimap2 2.31
+- Custom scripts that are available [via github](https://github.com/ndombrowski/MicEco_teaching_material/tree/refs/heads/main/scripts)
+    - combine_nanoplot_html.py
+    - paf_to_matrix.py
+    - Dependencies: Python 3.10.18, pandas v2.3.0, matplotlib v3.9.2 (determined via `pip show package`)
+
+
+## Project setup
+
+Data was analysed on the Uva Crunchomics HPC:
+
+```{bash}
+# Define project directory
+wdir="/home/<user>/personal/teaching/2026/miceco/analyse_student_data"
+cd $wdir
+
+# Get required scripts/data
+mkdir scripts data
+wget https://raw.githubusercontent.com/ndombrowski/MicEco_teaching_material/refs/heads/main/scripts/combine_nanoplot_html.py -P scripts
+wget https://raw.githubusercontent.com/ndombrowski/MicEco_teaching_material/refs/heads/main/scripts/paf_to_matrix.py -P scripts
+
+wget https://raw.githubusercontent.com/ndombrowski/MicEco_teaching_material/refs/heads/main/data/amplicons_nr.fasta -P data
+wget https://raw.githubusercontent.com/ndombrowski/MicEco_teaching_material/refs/heads/main/data/accession_to_genus.tsv -P data
+
+# Link to the raw reads in the course folder
+# The files stay in the course folder: never delete anything inside data/raw
+ln -s /zfs/omics/projects/education/miceco/2026/data/raw data/raw
+
+ls -l data/
+ls data/raw/fastq_pass_Human/
+ls data/raw/fastq_pass_Plant/
+```
+
+
+## Prepare input files
+
+To analyse the data, individual fastq files per sample were first combined into a single file. The `barcode*/` pattern skips the `unclassified` folder.
+
+```{bash}
+mkdir -p data/combined results filelists logs
+
+# Combine barcodes per study type
+for barcode_dir in data/raw/fastq_pass_Plant/barcode*/; do
+    barcode=$(basename "$barcode_dir")
+    short=${barcode/barcode/bc}
+    echo "Combine data for $barcode"
+    cat "$barcode_dir"/*fastq.gz > data/combined/p_"$short".fastq.gz
+done
+
+for barcode_dir in data/raw/fastq_pass_Human/barcode*/; do
+    barcode=$(basename "$barcode_dir")
+    short=${barcode/barcode/bc}
+    echo "Combine data for $barcode"
+    cat "$barcode_dir"/*fastq.gz > data/combined/h_"$short".fastq.gz
+done
+
+ls data/combined/*fastq.gz | wc -l
+ls -lhS data/combined
+```
+
+Notes:
+
+- We work with 48 files: barcode01-barcode24 for human and plant strains, respectively
+- Files are 9.7K-75M: 
+  - Files in K range: p_bc16, p_bc08, p_bc21 and h_bc24 
+  - The next bigger file has 12M 
+
+## Assess read quality
+
+Porechop runs on all files, also on the low-count ones, because students get all files. The later steps only use the samples in `filelists/samples_to_analyse`.
+
+```{bash}
+mkdir -p results/seqkit results/nanoplot/raw
+
+# Run seqkit and summarize data
+srun --ntasks=1 --cpus-per-task=10 --mem=50G seqkit stats \
+    -a -To results/seqkit/seqkit_raw.tsv data/combined/*fastq.gz --threads 10
+
+awk 'NR>1 {sum+=$4} END {print sum}' results/seqkit/seqkit_raw.tsv
+awk 'NR>1 {sum+=$4; count++} END {print sum/count}' results/seqkit/seqkit_raw.tsv
+awk 'NR==2 {min=$4; max=$4} NR>1 {if ($4<min) min=$4; if ($4>max) max=$4} END {print min, max}' results/seqkit/seqkit_raw.tsv
+
+awk 'NR>1 {sum+=$7; count++} END {print sum/count}' results/seqkit/seqkit_raw.tsv
+awk 'NR>1 {sum+=$10; count++} END {print sum/count}' results/seqkit/seqkit_raw.tsv
+
+awk 'NR>1 {sum+=$16; count++} END {print sum/count}' results/seqkit/seqkit_raw.tsv
+
+# Flag samples with too few reads (column 1 is the file path)
+awk 'NR>1 && $4 < 1000 {print $1}' results/seqkit/seqkit_raw.tsv > filelists/low_count_samples
+awk 'NR>1 && $4 >= 100 {print $1}' results/seqkit/seqkit_raw.tsv > filelists/samples_to_analyse
+
+cat filelists/low_count_samples
+wc -l filelists/low_count_samples filelists/samples_to_analyse
+
+# Run Nanoplot
+conda activate nanoplot_1.48.0
+
+for file in $(cat filelists/samples_to_analyse); do
+    barcode=$(basename $file .fastq.gz)
+    echo "Start analysis for $barcode"
+
+    srun --ntasks=1 --cpus-per-task=6 --mem=10G NanoPlot \
+        --fastq ${file} \
+        -t 6 \
+        --tsv_stats \
+        --plots dot \
+        -o results/nanoplot/raw/${barcode}
+done
+
+conda deactivate
+
+## Combine Nanoplot HTMLs
+python scripts/combine_nanoplot_html.py --base_path results/nanoplot/raw \
+    --prefix p_bc --output_html results/nanoplot/raw/raw_nanoplot_p.html
+
+python scripts/combine_nanoplot_html.py --base_path results/nanoplot/raw \
+    --prefix h_bc --output_html results/nanoplot/raw/raw_nanoplot_h.html
+```
+
+Notes:
+
+- We work with 
+  - 1,042,342 reads
+  - Mean read number: 21,715, min read number: 5, max read number: 46,463
+  - Average read length: 1609
+  - Average quality: 16
+- We have 4 low count samples:
+  - data/combined/h_bc24.fastq.gz
+  - data/combined/p_bc08.fastq.gz
+  - data/combined/p_bc16.fastq.gz
+  - data/combined/p_bc21.fastq.gz
+- Nanoplot:
+  - Most of the data peaks around ~1550 bp with very little reads below/above
+  - Average phred score is spread more and goes from ~9 to > 20
+  - All samples look very similar and there are no clear visible outliers
+
+
+### Remove barcodes with porechop
+
+```{bash}
+mkdir results/porechop results/nanoplot/porechop
+
+conda activate porechop_0.2.4
+
+# All files, also the low-count ones (students get all files)
+for file in data/combined/*fastq.gz; do
+    barcode=$(basename $file .fastq.gz)
+    echo "Start analysis for $barcode"
+
+    srun --ntasks=1 --cpus-per-task=10 --mem=20G porechop \
+        --input $file \
+        --output results/porechop/"$barcode".fastq.gz \
+        --threads 10 \
+        --discard_middle
+done
+
+conda deactivate
+
+# All 48 samples processed, size as expected and smaller than raw data
+ls results/porechop/*fastq.gz | wc -l
+ls -lhS results/porechop
+
+# Run seqkit
+srun --ntasks=1 --cpus-per-task=10 --mem=50G seqkit stats \
+    -a -To results/seqkit/seqkit_porechop.tsv results/porechop/*fastq.gz --threads 10
+
+awk 'NR>1 {sum+=$4} END {print sum}' results/seqkit/seqkit_porechop.tsv
+awk 'NR>1 {sum+=$4; count++} END {print sum/count}' results/seqkit/seqkit_porechop.tsv
+awk 'NR==2 {min=$4; max=$4} NR>1 {if ($4<min) min=$4; if ($4>max) max=$4} END {print min, max}' results/seqkit/seqkit_porechop.tsv
+
+awk 'NR>1 {sum+=$7; count++} END {print sum/count}' results/seqkit/seqkit_porechop.tsv
+awk 'NR>1 {sum+=$10; count++} END {print sum/count}' results/seqkit/seqkit_porechop.tsv
+
+awk 'NR>1 {sum+=$16; count++} END {print sum/count}' results/seqkit/seqkit_porechop.tsv
+
+# Run Nanoplot (only the samples to analyse)
+conda activate nanoplot_1.48.0
+
+for raw_file in $(cat filelists/samples_to_analyse); do
+    barcode=$(basename $raw_file .fastq.gz)
+    file=results/porechop/${barcode}.fastq.gz
+    echo "Start analysis for $barcode"
+
+    srun --ntasks=1 --cpus-per-task=6 --mem=10G NanoPlot \
+        --fastq ${file} \
+        -t 6 \
+        --tsv_stats \
+        --plots dot \
+        -o results/nanoplot/porechop/${barcode}
+done
+
+conda deactivate
+
+python scripts/combine_nanoplot_html.py --base_path results/nanoplot/porechop \
+    --prefix p_bc --output_html results/nanoplot/porechop/porechop_nanoplot_p.html
+
+python scripts/combine_nanoplot_html.py --base_path results/nanoplot/porechop \
+    --prefix h_bc --output_html results/nanoplot/porechop/porechop_nanoplot_h.html
+```
+
+Notes:
+
+- All 48 samples analysed
+- Total number of reads: 1,040,591
+- Average read number: 21,679, min: 5 , max: 46,366
+- Average read length: 1497
+- Average quality score 20
+- Nanoplot results look as expected
+
+
+### Quality reads with chopper
+
+```{bash}
+# Run chopper (only the samples to analyse)
+conda activate chopper_0.15.0
+
+outdir="results/chopper/"
+mkdir -p "$outdir"
+
+for raw_file in $(cat filelists/samples_to_analyse); do
+    barcode=$(basename "$raw_file" .fastq.gz)
+    file=results/porechop/${barcode}.fastq.gz
+
+    echo "Start analysis for ${barcode}"
+
+    srun --ntasks=1 --cpus-per-task=10 --mem=50G chopper -i "$file" \
+        -q 15 \
+        --trim-approach trim-by-quality --cutoff 15 \
+        -l 1400 --maxlength 1540 \
+        --threads 10 2> "${outdir}/${barcode}.log" | gzip > "${outdir}/${barcode}.fastq.gz"
+done
+
+conda deactivate
+
+ls results/chopper/*fastq.gz | wc -l
+ls results/chopper/*.log | wc -l
+ls -lhS results/chopper
+
+# Collect the "Kept X reads out of Y reads" lines from the chopper logs
+for log in results/chopper/*.log; do
+    barcode=$(basename "$log" .log)
+    echo -e "${barcode}\t$(grep Kept "$log")"
+done > results/chopper/kept_reads.tsv
+
+wc -l results/chopper/kept_reads.tsv
+head results/chopper/kept_reads.tsv
+```
+
+Notes from this analysis (table generated by using the standard output from chopper and converting it to markdown via Claude Code):
+
+| Sample | Reads in | Reads kept | % kept |
+|---|---:|---:|---:|
+| h_bc01 | 15951 | 15391 | 96.5 |
+| h_bc02 | 16561 | 15928 | 96.2 |
+| h_bc03 | 22630 | 21735 | 96.0 |
+| h_bc04 | 18683 | 17977 | 96.2 |
+| h_bc05 | 16666 | 16014 | 96.1 |
+| h_bc06 | 20455 | 19814 | 96.9 |
+| h_bc07 | 30974 | 29579 | 95.5 |
+| h_bc08 | 17646 | 16638 | 94.3 |
+| h_bc09 | 15127 | 14557 | 96.2 |
+| h_bc10 | 15948 | 15307 | 96.0 |
+| h_bc11 | 15930 | 15364 | 96.4 |
+| h_bc12 | 28916 | 27159 | 93.9 |
+| h_bc13 | 20148 | 19408 | 96.3 |
+| h_bc14 | 7498 | 7239 | 96.5 |
+| h_bc15 | 7989 | 7710 | 96.5 |
+| h_bc16 | 13939 | 13442 | 96.4 |
+| h_bc17 | 10245 | 9875 | 96.4 |
+| h_bc18 | 17990 | 17289 | 96.1 |
+| h_bc19 | 13238 | 12658 | 95.6 |
+| h_bc20 | 22730 | 21610 | 95.1 |
+| h_bc21 | 26596 | 25452 | 95.7 |
+| h_bc22 | 19277 | 18116 | 94.0 |
+| h_bc23 | 23885 | 22565 | 94.5 |
+| p_bc01 | 19442 | 18700 | 96.2 |
+| p_bc02 | 29166 | 27968 | 95.9 |
+| p_bc03 | 43586 | 41619 | 95.5 |
+| p_bc04 | 46366 | 44431 | 95.8 |
+| p_bc05 | 40228 | 38378 | 95.4 |
+| p_bc06 | 28972 | 27920 | 96.4 |
+| p_bc07 | 26872 | 25615 | 95.3 |
+| p_bc09 | 27439 | 26291 | 95.8 |
+| p_bc10 | 37413 | 35795 | 95.7 |
+| p_bc11 | 24544 | 23547 | 95.9 |
+| p_bc12 | 24494 | 22956 | 93.7 |
+| p_bc13 | 30786 | 29510 | 95.9 |
+| p_bc14 | 36005 | 34522 | 95.9 |
+| p_bc15 | 24082 | 23087 | 95.9 |
+| p_bc17 | 23045 | 22128 | 96.0 |
+| p_bc18 | 20588 | 19721 | 95.8 |
+| p_bc19 | 44565 | 42786 | 96.0 |
+| p_bc20 | 25780 | 24682 | 95.7 |
+| p_bc22 | 36847 | 34850 | 94.6 |
+| p_bc23 | 16318 | 15594 | 95.6 |
+| p_bc24 | 14991 | 14231 | 94.9 |
+
+
+### Check quality of the cleaned data
+
+```{bash}
+# Get overaching summary with seqkit and summarize with awk
+srun --ntasks=1 --cpus-per-task=10 --mem=5G seqkit stats results/chopper/*fastq.gz  \
+    -Tao results/seqkit/seqkit_chopper.tsv --threads 10
+
+awk 'NR>1 {sum+=$4} END {print sum}' results/seqkit/seqkit_chopper.tsv
+awk 'NR>1 {sum+=$4; count++} END {print sum/count}' results/seqkit/seqkit_chopper.tsv
+awk 'NR==2 {min=$4; max=$4} NR>1 {if ($4<min) min=$4; if ($4>max) max=$4} END {print min, max}' results/seqkit/seqkit_chopper.tsv
+
+awk -F '\t'  'NR>1 {sum+=$10; count++} END {print sum/count}' results/seqkit/seqkit_chopper.tsv
+
+awk 'NR>1 {sum+=$16; count++} END {print sum/count}' results/seqkit/seqkit_chopper.tsv
+
+# Run Nanoplot
+conda activate nanoplot_1.48.0
+
+for file in results/chopper/*fastq.gz; do
+    barcode=$(basename $file .fastq.gz)
+    echo "Start analysis for $barcode"
+
+    srun --ntasks=1 --cpus-per-task=6 --mem=10G NanoPlot \
+        --fastq ${file} \
+        -t 6 \
+        --tsv_stats \
+        --plots dot \
+        -o results/nanoplot/chopper/${barcode}
+done
+
+conda deactivate
+
+python scripts/combine_nanoplot_html.py --base_path results/nanoplot/chopper \
+    --prefix p_bc --output_html results/nanoplot/chopper/chopper_nanoplot_p.html
+
+python scripts/combine_nanoplot_html.py --base_path results/nanoplot/chopper \
+    --prefix h_bc --output_html results/nanoplot/chopper/chopper_nanoplot_h.html
+
+# Run from local computer, in the work folder testrun_2026_data
+## Dry run first with -avn
+# Download key files with -av
+rsync -av --prune-empty-dirs \
+    --include='*/' \
+    --include='*_nanoplot_*.html' \
+    --include='NanoStats.txt' \
+    --include='/seqkit/***' \
+    --exclude='*' \
+    <user>@omics-h0.science.uva.nl:/home/<user>/personal/teaching/2026/miceco/analyse_student_data/results/ \
+    results/
+```
+
+Notes:
+
+- Total number of reads: 995,158
+- Average read number: 22617, min: 7,239, max: 44,431
+- Average read length: 1497
+- Average quality: 21
+
+### Read mapping
+
+The reference sequences were generated as is discussed in `source/prep_16S_2026.qmd`. Note that the file `amplicons_nr_final.fasta` that is mentioned in this workflow was named `amplicons_nr.fasta` but both are the same files.
+
+```{bash}
+mkdir results/mapping_counts results/tables
+
+# Run minimap
+conda activate minimap2_2.31
+
+for file in results/chopper/*.fastq.gz; do
+    ref_db="data/amplicons_nr.fasta"
+    barcode=$(basename $file .fastq.gz)
+
+    echo "----------------------------------------------------------------"
+    echo "Mapping $barcode to reference database..."
+    echo "----------------------------------------------------------------"
+
+    # Map reads to reference and save PAF
+    srun --ntasks=1 --cpus-per-task=2 --mem=20G minimap2 \
+        -cx map-ont -t 2 ${ref_db} ${file} \
+        > results/mapping_counts/${barcode}.paf
+done
+
+conda deactivate
+
+# We work with 44 files, 2.9M - 26M
+ls results/mapping_counts/*.paf | wc -l
+ls -lhS results/mapping_counts
+
+# Generate count table
+conda activate python_3.10.18
+
+python scripts/paf_to_matrix.py \
+    -i results/mapping_counts/ \
+    -o results/tables/ \
+    -t data/accession_to_genus.tsv \
+    -s results/seqkit/seqkit_chopper.tsv
+
+ls -lhS results/tables
+wc -l results/tables/bad_hit_read_ids.txt
+
+# Run from local computer, in the work folder testrun_2026_data
+# PAF files
+mkdir -p results/mapping_counts
+scp <user>@omics-h0.science.uva.nl:/home/<user>/personal/teaching/2026/miceco/analyse_student_data/results/mapping_counts/*.paf results/mapping_counts/
+
+# Count tables and histograms. Dry run first with -avn
+rsync -av --prune-empty-dirs \
+    --include='*/' \
+    --include='/tables/*.tsv' \
+    --include='/tables/*_hist.png' \
+    --exclude='*' \
+    <user>@omics-h0.science.uva.nl:/home/<user>/personal/teaching/2026/miceco/analyse_student_data/results/ \
+    results/
+
+scp -r crunchomic
+s:/home/<user>/personal/teaching/2026/miceco/analyse_student_data/results/mapping_counts results/
+```
+
+Notes:
+
+- Just by skimming the OTU table:
+  - Human samples have human strains and plant samples have plant strains
+  - Flavobacterium seems to not amplify well (check 2025 data), not even in the control samples
+
+Output from the python script (*** marks barcodes that I might want to inspect more later):
+
+```
+Per-sample filtering summary:
+        before   after  removed  removed_frac_perc
+sample
+h_bc01   30440   26448     3992          13.114323
+h_bc02   30720   26819     3901          12.698568
+h_bc03   42237   36911     5326          12.609797
+h_bc04   35793   31118     4675          13.061213
+h_bc05   31732   27597     4135          13.031010
+h_bc06   39017   34048     4969          12.735474
+h_bc07   58431   50785     7646          13.085520
+h_bc08   16720   16693       27           0.161483
+h_bc09   27867   24269     3598          12.911329
+h_bc10   30133   26208     3925          13.025587
+h_bc11   30293   26302     3991          13.174661
+h_bc12   27280   27241       39           0.142962
+h_bc13   37069   32409     4660          12.571151
+h_bc14   14018   12264     1754          12.512484
+h_bc15   14937   12996     1941          12.994577
+h_bc16   26373   22980     3393          12.865431
+h_bc17   19357   16852     2505          12.941055
+h_bc18   34075   29735     4340          12.736610
+h_bc19   22213   19132     3081          13.870256
+h_bc20   33751   29576     4175          12.370004
+h_bc21   42372   24657    17715          41.808270 ***
+h_bc22   19125   18725      400           2.091503
+h_bc23   24052   23425      627           2.606852
+p_bc01   54871   54122      749           1.365020
+p_bc02   82757   81496     1261           1.523738
+p_bc03  123649  121756     1893           1.530946
+p_bc04  133264  122480    10784           8.092208
+p_bc05  115098  106571     8527           7.408469
+p_bc06   83697   76445     7252           8.664588
+p_bc07   76765   75585     1180           1.537159
+p_bc09   78608   77450     1158           1.473133
+p_bc10  107385   98392     8993           8.374540
+p_bc11   70641   66795     3846           5.444430
+p_bc12   68868   64756     4112           5.970843
+p_bc13   88489   81345     7144           8.073320
+p_bc14  103559   97186     6373           6.153980
+p_bc15   69256   63456     5800           8.374726
+p_bc17   66297   53822    12475          18.816839 ***
+p_bc18   59045   48496    10549          17.866034 ***
+p_bc19  128210  126317     1893           1.476484
+p_bc20   73967   72832     1135           1.534468
+p_bc22   94107   83846    10261          10.903546
+p_bc23   43288   38718     4570          10.557198
+p_bc24   38932   34809     4123          10.590260
+```
+
+
+## Analyse PAF files in more detail
+
+The following analyses were run on Crunchomics with the `(python_3.10.18)` conda env active.
+
+```{python}
+import pandas as pd
+from pathlib import Path
+import matplotlib.pyplot as plt
+
+def read_paf_with_AS(paf_file):
+    """
+    Reads a PAF file, keeping the first 12 standard columns and the AS:i: optional field.
+    Returns a DataFrame with AS as a separate column.
+    """
+    rows = []
+    with open(paf_file) as f:
+        for line in f:
+            if line.startswith("#") or not line.strip():
+                continue
+            parts = line.strip().split("\t")
+            # First 12 standard columns
+            std_cols = parts[:12]
+            # Look for AS:i:<value> in optional fields
+            AS = None
+            for opt in parts[12:]:
+                if opt.startswith("AS:i:"):
+                    AS = int(opt.split(":")[-1])
+                    break
+            # Append row (first 12 + AS)
+            rows.append(std_cols + [AS])
+   # Create DataFrame
+    colnames = [
+        "qname",
+        "qlen",
+        "qstart",
+        "qend",
+        "strand",
+        "tname",
+        "tlen",
+        "tstart",
+        "tend",
+        "nmatch",
+        "alen",
+        "mapq",
+        "AS",
+    ]
+    df = pd.DataFrame(rows, columns=colnames)
+    return df
+
+# Define data paths
+input_folder = Path("results/mapping_counts/")
+taxon_path = Path("data/accession_to_genus.tsv")
+stats_path = Path("results/seqkit/seqkit_chopper.tsv")
+output_folder = Path("results/paf_analysis")
+coverage_threshold = 0.9
+identity_threshold = 0.9
+mapq_threshold = 30
+
+# Read in data
+taxon_df = pd.read_csv(taxon_path, sep="\t", header=None, names=["tname", "genus"])
+if "tname" not in taxon_df.columns:
+    taxon_df.columns = ["tname", "genus"]
+
+all_files = list(input_folder.glob("*.paf"))
+dfs = []
+
+# On all files
+for paf_file in all_files:
+    barcode = paf_file.stem
+    df = read_paf_with_AS(paf_file)
+    df["sample"] = barcode
+    dfs.append(df)
+
+df = pd.concat(dfs, ignore_index=True)
+
+df = df.copy()
+numeric_cols = [
+    "qlen",
+    "qstart",
+    "qend",
+    "tlen",
+    "tstart",
+    "tend",
+    "nmatch",
+    "alen",
+    "mapq",
+    "AS",
+]
+df[numeric_cols] = df[numeric_cols].apply(pd.to_numeric, errors="coerce")
+
+# Calculate query coverage and identity
+df["qcov"] = (df.qend - df.qstart) / df.qlen
+df["identity"] = df["nmatch"] / df["alen"].replace(0, pd.NA)
+
+# Check plots (saved as png, so they also work without a display)
+plt.figure()
+plt.hist(df["identity"].dropna(), bins=100)
+plt.xlabel("identity")
+plt.ylabel("Count")
+plt.savefig(output_folder / "paf_identity_hist.png")
+plt.close()
+
+plt.figure()
+plt.hist(df["mapq"].dropna(), bins=61)
+plt.xlabel("mapq")
+plt.ylabel("Count")
+plt.savefig(output_folder / "paf_mapq_hist.png")
+plt.close()
+
+plt.figure()
+plt.scatter(df["mapq"], df["identity"], alpha=0.3, s=10)
+plt.xlabel("mapq")
+plt.ylabel("identity")
+plt.savefig(output_folder / "paf_mapq_vs_identity.png")
+plt.close()
+
+# Define MAPQ categories (adjust as needed)
+bins = [-1, 0, 10, 30, 60]
+labels = ["0", "1–10", "11–30", "31–60"]
+df["mapq_bin"] = pd.cut(df["mapq"], bins=bins, labels=labels)
+
+# Violin plot: one list of identity values per MAPQ category
+# (categories without hits are left out, plt.violinplot cannot plot an empty list)
+violin_data = []
+violin_labels = []
+for label in labels:
+    values = df.loc[df["mapq_bin"] == label, "identity"].dropna().astype(float)
+    if len(values) > 0:
+        violin_data.append(values)
+        violin_labels.append(label)
+
+plt.figure()
+plt.violinplot(violin_data, showmedians=True, quantiles=[[0.25, 0.75]] * len(violin_data))
+plt.xticks(range(1, len(violin_labels) + 1), violin_labels)
+plt.xlabel("mapq_bin")
+plt.ylabel("identity")
+plt.savefig(output_folder / "paf_identity_per_mapq_bin.png")
+plt.close()
+
+# add tax
+df_tax = df.merge(taxon_df, left_on = "tname", right_on = 'tname')
+
+# remove dubs (for intermediate checking of results)
+df_no_dub = df_tax.sort_values(
+        ["qname", "identity", "AS", "mapq", "qcov", "alen"],
+        ascending=[True, False, False, False, False, False],
+    ).drop_duplicates("qname")
+
+# Filter out bad reads
+df_filtered = df_tax[
+        (df_tax.qcov >= coverage_threshold)
+        & (df_tax.identity >= identity_threshold)
+        & ((df_tax.mapq == 0) | (df_tax.mapq >= mapq_threshold))
+    ]
+
+# For final counts
+df_best = df_filtered.sort_values(
+        ["qname", "AS", "mapq", "qcov", "alen"],
+        ascending=[True, False, False, False, False],
+    ).drop_duplicates("qname")
+
+good_reads = set(df_filtered["qname"].unique())
+bad_reads_all = set(df["qname"].unique())
+unassigned_reads = bad_reads_all - good_reads
+
+df_bad_read = df_no_dub[df_no_dub['qname'].isin(unassigned_reads)]
+
+# 16012, 16014, 2, 2
+len(good_reads)
+len(bad_reads_all)
+len(df_bad_read)
+len(unassigned_reads)
+
+# Tables for manual checks
+# df_filtered and df_best are subsets of df_tax, so their row numbers match df_tax
+df_tax["passed_filter"] = df_tax.index.isin(df_filtered.index)
+df_tax["best_hit"] = df_tax.index.isin(df_best.index)
+df_tax.to_csv(output_folder / "alignments_checked.tsv.gz", sep="\t", index=False)
+df_bad_read.to_csv(output_folder / "bad_reads_best_hit.tsv", sep="\t", index=False)
+```
+
+
+## Analyse count table
+
+For this analysis, the count tables were downloaded into `results/tables/` of the work folder (see the rsync command above), in order to interactively analyse the data inside this notebook. In the GitHub repository, these files are in `analysis_results/2026_practical/tables/`, and the sample sheet is `data/metadata_2026.csv`.
+
+### Read in the data
+
+Note: Render this notebook from the repository folder: `quarto render source/test_run_2026.qmd --execute-dir .`. For test runs in VS Code, the R console must run in the repository folder (check with `getwd()`).
+
+```{r}
+#| eval: true
+#| message: false
+#| warning: false
+library(tidyverse)
+library(patchwork)
+
+df_genus_wide <- read_tsv("analysis_results/2026_practical/tables/otu_table_genus.tsv")
+df_strain_wide <- read_tsv("analysis_results/2026_practical/tables/otu_table.tsv")
+df_strain_provided <- read_tsv("analysis_results/2026_practical/tables/counts_long_strain.tsv")
+
+# 2026 sample sheet, made by hand from the two lab files in data/
+# (SynCom_metadata_Human.xlsx, annotated-PCR_metadata_plants.pdf)
+mapping <- read_csv("data/metadata_2026.csv")
+
+# 16S copies per strain, from the 16S prep 2026: the number of amplicons of the in-silico PCR
+copies <- read_csv("data/16S_copy_number_2026.csv") |>
+    select(strain_id, copies = copies_used)
+```
+
+### Example code
+
+Similar code as in the slides for testing only and focusing on the genera.
+
+```{r}
+# Data re-structuring
+## Convert wide to long format
+## and add extra columns
+df <- df_genus_wide |> 
+    pivot_longer(
+        cols = starts_with(c("h_", "p_")),
+        names_to = "unique_barcode",
+        values_to = "count"
+    )
+
+# Add metadata information
+## 4 barcodes go missing because they have no data
+mapping_red <- mapping  |> 
+    select(unique_barcode, microbes_used, d, sample, community)
+
+## Ignoring missing barcodes
+#df_meta <- df  |> 
+#    left_join(mapping_red, by = "unique_barcode")
+
+## Not ignoring missing barcodes
+df_meta <- df  |> 
+    right_join(mapping_red, by = "unique_barcode") |>
+        mutate(count = replace_na(count, 0))
+
+## Calculate relative abundance
+## and order genera: human strains, then plant strains, then unassigned
+genus_order <- c("Escherichia", "Bacillus", "Lactococcus", "Streptococcus",
+                 "Pseudomonas", "Pseudoxanthomonas", "Flavobacterium", "Microbacterium",
+                 "unassigned")
+
+df_meta <- df_meta |> 
+    group_by(sample) |> 
+    mutate(rel_abund = count / sum(count) * 100) |> 
+    ungroup() |> 
+    mutate(genus = factor(genus, levels = genus_order))
+
+# Check if genera are missing
+sum(is.na(df_meta$genus))
+
+df_p <- df_meta  |> 
+    filter(microbes_used == "p")
+
+df_h <- df_meta  |> 
+    filter(microbes_used == "h")
+
+# Plot the data
+p_h <- ggplot(df_h, aes(x = unique_barcode, y = rel_abund, fill = genus)) +
+  geom_col(width = 0.9) +
+  labs(x = "", y = "Relative abundance (%)", fill = "Genus") +
+  facet_grid(cols = vars(community), scales = "free_x", space = "free_x") +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.02))) +
+  scale_fill_brewer(palette = "Set3", na.translate = FALSE) +
+  theme_classic() +
+  theme(axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5))
+
+p_p <- ggplot(df_p, aes(x = unique_barcode, y = rel_abund, fill = genus)) +
+  geom_col(width = 0.9) +
+  labs(x = "", y = "Relative abundance (%)", fill = "Genus") +
+  facet_grid(cols = vars(community), scales = "free_x", space = "free_x") +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.02))) +
+  scale_fill_brewer(palette = "Set3", na.translate = FALSE) +
+  theme_classic() +
+  theme(axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5))
+
+p_h / p_p
+```
+
+For strains:
+
+```{r}
+## Order strains: human strains, then plant strains, then unassigned
+strain_order <- c("EC", "BS", "LL", "SS",
+                  "Lj59", "At401", "Lj60", "At935", "Lj44",
+                  "unassigned")
+
+df_meta_strain <- df_strain_provided |>
+        left_join(mapping_red, by = c("barcode" = "unique_barcode")) |>
+    group_by(barcode) |>
+    mutate(rel_abund = counts / sum(counts) * 100,
+           rel_abund = replace_na(rel_abund, 0)) |>
+    ungroup() |>
+    mutate(strain_lab = factor(strain_lab, levels = strain_order))
+
+df_p_strain <- df_meta_strain  |> 
+    filter(microbes_used == "p")
+
+df_h_strain <- df_meta_strain  |> 
+    filter(microbes_used == "h")
+
+p_h <- ggplot(df_h_strain, aes(x = barcode, y = rel_abund, fill = strain_lab)) +
+  geom_col(width = 0.9) +
+  labs(x = "", y = "Relative abundance (%)", fill = "Strain") +
+  facet_grid(cols = vars(community), scales = "free_x", space = "free_x") +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.02))) +
+  scale_fill_brewer(palette = "Set3", na.translate = FALSE) +
+  theme_classic() +
+  theme(axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5))
+
+p_p <- ggplot(df_p_strain, aes(x = barcode, y = rel_abund, fill = strain_lab)) +
+  geom_col(width = 0.9) +
+  labs(x = "", y = "Relative abundance (%)", fill = "Strain") +
+  facet_grid(cols = vars(community), scales = "free_x", space = "free_x") +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.02))) +
+  scale_fill_brewer(palette = "Set3", na.translate = FALSE) +
+  theme_classic() +
+  theme(axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5))
+
+p_h / p_p 
+```
+
+
+### Data wrangling
+
+#### Prepare sample sheets
+
+```{r}
+#| eval: true
+# Strip labels for the plots: 
+## Plant samples show the growth temperature, e.g. "TJ_c1" and "30 °C" below it.
+## Human samples and the plant control (ctrl_p, not grown) have no temperature, so their label is the community only
+mapping <- mapping |>
+    mutate(community_label = if_else(is.na(temperature_C),
+                                     community,
+                                     paste0(community, "\n", temperature_C, " °C")))
+
+# Subset sample information for the plots and tables, one row per barcode
+samples <- mapping |>
+    select(barcode = unique_barcode, microbes_used, groupID, community, community_label)
+
+# Generate a table with one row per strain that was put into each sample, with its lab name and inoculation ratio.
+# In metadata.csv one row holds all strains of a sample, e.g. strains_lab "LL;SS;EC" and ratio "1:5:1".
+# separate_rows() splits this into one row per strain: LL 1, SS 5, EC 1.
+# It splits several columns at once, so each column must have the same number of pieces.
+
+# Step 1: the plant rows have no ratio in metadata.csv, so we give them 1 for each strain, e.g. 5 strains -> "1:1:1:1:1" 
+df_members <- mapping |>
+    mutate(n_strains = str_count(strain_ids, ";") + 1,
+           ratio = if_else(is.na(ratio),
+                           str_c(str_dup("1:", n_strains - 1), "1"),
+                           ratio))
+
+# Check: every sample has a ratio (expect 0)
+sum(is.na(df_members$ratio))
+
+# Step 2: get one row per strain. sep = "[;:]" splits at ";" (between strains) and at ":" (between ratios)
+df_members <- df_members |>
+    separate_rows(strains_lab, strain_ids, genera, ratio, sep = "[;:]") |>
+    mutate(ratio = as.numeric(ratio),
+           strain = paste0(strains_lab, " (", genera, ")")) |>
+    select(barcode = unique_barcode, microbes_used, groupID, community, community_label,
+           strain_id = strain_ids, strain_lab = strains_lab, strain, ratio)
+
+# Check: number of strains per barcode, should match metadata.csv
+df_members |>
+    count(barcode, name = "n_strains")
+
+# Generate a table with the lab short name of each strain (e.g. GCF_000714595 -> EC) and the name in the plots (e.g. "EC (Escherichia)")
+# Each strain should have one short name: one row per strain
+strain_names <- df_members |>
+    distinct(strain_id, strain_lab, strain)
+
+strain_names
+
+# Order of the strains in the plots: the human strains (by abundance in the genus plot),
+# then the plant strains (the two Pseudomonas strains first)
+strain_order <- c("EC (Escherichia)",
+                  "BS (Bacillus)",
+                  "LL (Lactococcus)",
+                  "SS (Streptococcus)",
+                  "Lj59 (Pseudomonas)",
+                  "At401 (Pseudomonas)",
+                  "Lj60 (Pseudoxanthomonas)",
+                  "At935 (Flavobacterium)",
+                  "Lj44 (Microbacterium)")
+```
+
+#### Summarize genus counts
+
+```{r}
+#| eval: true
+# Convert wide to long table, calculate relative abundance for each barcode (RA) and order taxa by RA
+df_genus <- df_genus_wide |>
+    pivot_longer(cols = -genus, names_to = "barcode", values_to = "counts") |>
+    group_by(barcode) |>
+    mutate(rel_abundance = (counts / sum(counts)) * 100) |>
+    ungroup() |>
+    mutate(genus = fct_reorder(genus, rel_abundance, .fun = sum),
+           genus = fct_relevel(genus, "unassigned", after = 0))
+
+# Add the sample information.
+# Barcodes in metadata.csv without reads (not in the count table) get one row with genus NA and 0 reads
+df_genus_all <- df_genus |>
+    right_join(samples, by = "barcode") |>
+    mutate(counts = replace_na(counts, 0),
+           rel_abundance = replace_na(rel_abundance, 0))
+
+# We go from 396, 4
+# to         400, 8
+# the 4 extra rows are the 4 barcodes with too little reads
+dim(df_genus)
+dim(df_genus_all)
+
+# Calculate total reads per barcode to show above each bar (0 for barcodes without reads)
+totals_genus_all <- df_genus_all |>
+    group_by(barcode, microbes_used, community_label) |>
+    summarise(total = sum(counts), .groups = "drop")
+```
+
+#### Summarize strain counts
+
+```{r}
+#| eval: true
+# Convert wide to long table
+# Note: E. coli has two 16S headers (GCF_000714595_1, _2), Bacillus one header with a suffix (GCF_002055965_1)
+# Remove the suffix and add up the counts per strain
+df_strain <- df_strain_wide |>
+    pivot_longer(cols = -c(tname, genus), names_to = "barcode", values_to = "counts") |>
+    mutate(strain_id = str_remove(tname, "_[0-9]{1,2}$")) |>
+    group_by(barcode, strain_id, genus) |>
+    summarise(counts = sum(counts), .groups = "drop")
+
+# Calculate the relative abundance for each barcode (RA)
+df_strain <- df_strain |>
+    group_by(barcode) |>
+    mutate(rel_abundance = (counts / sum(counts)) * 100) |>
+    ungroup()
+
+# Add the barcodes in metadata.csv without reads (not in the count table): a row for each strain with 0 counts and 0 RA
+# cross_join: every barcode in metadata.csv combined with every strain in the count table
+# left_join adds the counts; combinations without counts get NA, which we set to 0
+df_strain_all <- cross_join(select(samples, barcode), distinct(df_strain, strain_id, genus)) |>
+    left_join(df_strain, by = c("barcode", "strain_id", "genus")) |>
+    mutate(counts = replace_na(counts, 0),
+           rel_abundance = replace_na(rel_abundance, 0))
+
+# Add the strain names and the sample information
+df_strain_all <- df_strain_all |>
+    left_join(strain_names, by = "strain_id") |>
+    left_join(samples, by = "barcode")
+
+# We go from 440, 5 (44 barcodes with reads x 10 strain IDs, unassigned included)
+# to         480, 11 (48 barcodes in metadata.csv x 10 strain IDs)
+dim(df_strain)
+dim(df_strain_all)
+```
+
+#### Calculate the strain counts for the plant plot
+
+```{r}
+#| eval: true
+# Genus level merges the two Pseudomonas strains (Lj59, At401), and here we want to show to strain counts
+# Plant strains: the strains in the plant samples of metadata.csv
+# The human strains get only a few stray reads in plant samples, so they are added up as one group
+plant_strains <- df_members |>
+    filter(microbes_used == "p") |>
+    distinct(strain_id) |>
+    pull(strain_id)
+
+plant_strains
+
+# Keep only plant samples and give the strains their plot names
+# All strains of a barcode share the same total, so their counts and RA can be added up
+df_strain_p_all <- df_strain_all |>
+    filter(microbes_used == "p") |>
+    # Keep plant strain labels, fill strain name for unassigned reads, 
+    # collapse all non-plant/non-unassigned strains into one group
+    mutate(strain = case_when(
+        strain_id %in% plant_strains ~ strain,
+        strain_id == "unassigned" ~ "unassigned",
+        TRUE ~ "other (human strains)"
+    )) |>
+    group_by(barcode, community_label, strain) |>
+    summarise(counts = sum(counts),
+              rel_abundance = sum(rel_abundance),
+              .groups = "drop")
+
+# Order from the bottom of the bar to the top: the two Pseudomonas strains first
+strain_order_p <- c("Lj59 (Pseudomonas)",
+                    "At401 (Pseudomonas)",
+                    "Lj60 (Pseudoxanthomonas)",
+                    "At935 (Flavobacterium)",
+                    "Lj44 (Microbacterium)",
+                    "other (human strains)",
+                    "unassigned")
+
+df_strain_p_all <- df_strain_p_all |>
+    mutate(strain = factor(strain, levels = rev(strain_order_p)))
+
+# Check: each strain once per plant barcode (24), no NAs
+df_strain_p_all |>
+    count(strain)
+
+# Total reads per barcode, shown above each bar (0 for barcodes without reads)
+totals_strain_p <- df_strain_p_all |>
+    group_by(barcode, community_label) |>
+    summarise(total = sum(counts), .groups = "drop")
+```
+
+#### Calculate the relative abundance among the added strains
+
+```{r}
+#| eval: true
+# Check for added strains that are not in the count table
+# We only want to see the barcodes without reads, with all their strains
+anti_join(df_members, df_strain, by = c("barcode", "strain_id")) |>
+    count(barcode, name = "strains_missing")
+
+# 1. Calculate the relative abundance (fraction 0-1) of each strain among the strains put into that sample
+# Note 1: Not the same as rel_abundance in the genus plot (percent of all reads, unassigned included):
+# reads of strains that were not added (cross-mapping, contamination) and unassigned reads are left out
+# Note 2: 1 read is added to every count, so a strain with 0 reads gets a value above 0 (log2 of 0 is not defined)
+df_share <- df_members |>
+    inner_join(select(df_strain, barcode, strain_id, counts), by = c("barcode", "strain_id")) |>
+    mutate(counts = counts + 1) |>
+    group_by(barcode) |>
+    mutate(rel_abundance_added = counts / sum(counts)) |>
+    ungroup()
+
+# 2. Calculate the starting share of each strain: mean of the d0 control replicates
+# The controls hold all strains of h or p at a 1:1 ratio
+df_ctrl <- df_share |>
+    filter(groupID == "ctrl") |>
+    group_by(microbes_used, strain_id) |>
+    summarise(ctrl_share = mean(rel_abundance_added),
+              ctrl_reads = sum(counts - 1),
+              .groups = "drop")
+
+# Check for strains without reads in the control: 
+# For these we have no starting share, so we can not calculate a change
+df_ctrl |> filter(ctrl_reads == 0)
+```
+
+#### Calculate the change from the d0 control
+
+```{r}
+#| eval: true
+# Calculate the expected share at the start of each community:
+# The controls were mixed 1:1, but their reads are not 1:1 (DNA extraction, PCR, 16S copies, ...)
+# ctrl_share = how each strain looks in the reads at equal input
+# Expected share = ctrl_share x inoculation ratio, scaled to add up to 1 per barcode
+
+# Step 1: community samples only, add the control share, drop strains without control reads
+df_change <- df_share |>
+    filter(groupID != "ctrl") |>
+    inner_join(df_ctrl, by = c("microbes_used", "strain_id")) |>
+    filter(ctrl_reads > 0)
+
+# Step 2: weight the control share by the inoculation ratio (e.g. 5 for SS in MRS_c2)
+df_change <- df_change |>
+    mutate(weighted_ctrl = ctrl_share * ratio)
+
+# Step 3: per barcode, scale observed and expected over the same strains
+# share is the relative abundance, without the strains that have no control reads
+df_change <- df_change |>
+    group_by(barcode) |>
+    mutate(share = counts / sum(counts),
+           expected_share = weighted_ctrl / sum(weighted_ctrl)) |>
+    ungroup()
+
+# Check: both columns add up to 1 in each barcode
+df_change |>
+    group_by(barcode) |>
+    summarise(sum_share = sum(share), sum_expected = sum(expected_share))
+
+# Step 4: log2 change. Above 0: larger share than at the start; below 0: smaller
+# +1 means twice the starting share, -1 half
+df_change <- df_change |>
+    mutate(log2_change = log2(share / expected_share),
+           strain = factor(strain, levels = strain_order))
+
+# Check: no NA (a strain name that is not in strain_order)
+df_change |>
+    count(strain)
+```
+
+#### Correct for 16S copy number
+
+```{r}
+#| eval: true
+# Divide the reads of each strain by its 16S copies:
+# Unassigned reads are left out: they have no copy number
+# rel_abundance of df_strain is removed: it counts the unassigned reads, ra_reads below does not
+
+# Step 1: remove the unassigned reads, add the 16S copies of each strain
+df_copy <- df_strain |>
+    filter(strain_id != "unassigned") |>
+    select(-rel_abundance) |>
+    left_join(copies, by = "strain_id")
+
+# Check: every strain has a copy number (expect 0 rows)
+df_copy |>
+    filter(is.na(copies))
+
+# Step 2: reads divided by 16S copies
+df_copy <- df_copy |>
+    mutate(cells = counts / copies)
+
+# Step 3: per barcode, the relative abundance (%) from reads and from reads / 16S copies, then add the sample information
+df_copy <- df_copy |>
+    group_by(barcode) |>
+    mutate(ra_reads = counts / sum(counts) * 100,
+           ra_cells = cells / sum(cells) * 100) |>
+    ungroup() |>
+    left_join(samples, by = "barcode")
+
+# Check: both columns add up to 100 in each barcode
+df_copy |>
+    group_by(barcode) |>
+    summarise(sum_reads = sum(ra_reads), sum_cells = sum(ra_cells))
+
+# Largest differences (percentage points)
+df_copy |>
+    mutate(diff = ra_cells - ra_reads) |>
+    arrange(desc(abs(diff))) |>
+    select(barcode, community, genus, counts, copies, ra_reads, ra_cells, diff) |>
+    print(n = 10)
+
+# Long table for the barplot of the human samples: one row per barcode, strain and measure (reads, reads / 16S copies)
+# Genus order as in the genus barplot. Without unassigned reads, so the bars differ a bit from the genus barplot
+df_copy_h <- df_copy |>
+    filter(microbes_used == "h") |>
+    pivot_longer(cols = c(ra_reads, ra_cells), names_to = "measure", values_to = "rel_abundance") |>
+    mutate(measure = if_else(measure == "ra_reads", "reads", "reads / 16S copies"),
+           genus = factor(genus, levels = levels(df_genus$genus)))
+
+# Check: twice the human rows of df_copy, no NA genus (a genus that is not in df_genus)
+nrow(df_copy_h)
+sum(is.na(df_copy_h$genus))
+
+# For a potential slide: the control and YT_c1 only
+# h_bc21 shows the largest change: Bacillus is near 50% there, where its 10 copies change the bar the most
+df_copy_slide <- df_copy_h |>
+    filter(community %in% c("ctrl_h", "YT_c1"))
+
+# Check: 5 barcodes (2 control, 3 YT_c1)
+unique(df_copy_slide$barcode)
+```
+
+### Plotting
+
+#### Colours and shared layers
+
+```{r}
+#| eval: true
+# Fixed colours, so that a genus or strain keeps its colour when the data change
+genus_colours <- c("Pseudomonas"       = "#A6CEE3",
+                   "Escherichia"       = "#1F78B4",
+                   "Bacillus"          = "#B2DF8A",
+                   "Lactococcus"       = "#33A02C",
+                   "Pseudoxanthomonas" = "#FB9A99",
+                   "Flavobacterium"    = "#E31A1C",
+                   "Streptococcus"     = "#FDBF6F",
+                   "Microbacterium"    = "#FF7F00",
+                   "unassigned"        = "#CAB2D6")
+
+# Strains: the colour of their genus
+strain_colours <- c("LL (Lactococcus)"         = "#33A02C",
+                    "SS (Streptococcus)"       = "#FDBF6F",
+                    "EC (Escherichia)"         = "#1F78B4",
+                    "BS (Bacillus)"            = "#B2DF8A",
+                    "Lj59 (Pseudomonas)"       = "#A6CEE3",
+                    "At401 (Pseudomonas)"      = "#1F78B4",
+                    "Lj60 (Pseudoxanthomonas)" = "#FB9A99",
+                    "At935 (Flavobacterium)"   = "#E31A1C",
+                    "Lj44 (Microbacterium)"    = "#FF7F00",
+                    "other (human strains)"    = "grey60",
+                    "unassigned"               = "#CAB2D6")
+
+# Function for layers that all barplots share
+bar_layers <- list(
+    # Extra space above 100% for the read-count labels (0.18 cut off the last digit); axis ticks stay 0-100
+    scale_y_continuous(breaks = seq(0, 100, 25), expand = expansion(mult = c(0, 0.3))),
+    # space = "free_x": panels with 2 replicates (MM) are narrower than panels with 3
+    facet_grid(cols = vars(community_label), scales = "free_x", space = "free_x"),
+    theme_classic(),
+    theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1))
+)
+
+# Layers that both change plots share
+# Same y-axis range for the human and the plant plot: the lowest and highest value of both
+# Needs df_change (run "Calculate the change from the d0 control" first)
+change_layers <- list(
+    geom_hline(yintercept = 0, colour = "grey50"),
+    geom_point(size = 2.5, alpha = 0.8, position = position_jitter(width = 0.15, height = 0, seed = 1)),
+    scale_colour_manual(values = strain_colours),
+    scale_y_continuous(limits = range(df_change$log2_change)),
+    facet_grid(cols = vars(community), scales = "free_x", space = "free_x"),
+    theme_bw(),
+    theme(axis.text.x = element_blank(), axis.ticks.x = element_blank())
+)
+```
+
+#### Genus barplot
+
+```{r}
+#| eval: true
+p_h <- ggplot(filter(df_genus_all, microbes_used == "h"), aes(x = barcode, y = rel_abundance)) +
+    geom_col(aes(fill = genus), width = 0.95) +
+    geom_text(
+        data = filter(totals_genus_all, microbes_used == "h"),
+        aes(x = barcode, y = 101, label = total),
+        vjust = 0, hjust = 0, size = 3, angle = 80
+    ) +
+    scale_fill_manual(values = genus_colours, na.translate = FALSE) +
+    labs(title = "Human-related strain interactions",
+         y = "Relative abundance (%)", x = "", fill = "Genus") +
+    guides(fill = guide_legend(reverse = TRUE)) +
+    bar_layers
+
+p_p <- ggplot(filter(df_genus_all, microbes_used == "p"), aes(x = barcode, y = rel_abundance)) +
+    geom_col(aes(fill = genus), width = 0.95) +
+    geom_text(
+        data = filter(totals_genus_all, microbes_used == "p"),
+        aes(x = barcode, y = 101, label = total),
+        vjust = 0, hjust = 0, size = 3, angle = 80
+    ) +
+    scale_fill_manual(values = genus_colours, na.translate = FALSE) +
+    labs(title = "Plant-related strain interactions",
+         y = "Relative abundance (%)", x = "", fill = "Genus") +
+    guides(fill = guide_legend(reverse = TRUE)) +
+    bar_layers
+
+p_combined <- p_h / p_p
+p_combined
+
+ggsave("analysis_results/2026_practical/genus_barplot.png", p_combined,
+       width = 14, height = 10, dpi = 300)
+```
+
+#### Strain barplot (plant)
+
+```{r}
+#| eval: true
+p_strain_p <- ggplot(df_strain_p_all, aes(x = barcode, y = rel_abundance)) +
+    geom_col(aes(fill = strain), width = 0.95) +
+    geom_text(
+        data = totals_strain_p,
+        aes(x = barcode, y = 101, label = total),
+        vjust = 0, hjust = 0, size = 3, angle = 80
+    ) +
+    scale_fill_manual(values = strain_colours, breaks = strain_order_p, na.translate = FALSE) +
+    labs(title = "Plant-related strain interactions, strain level",
+         y = "Relative abundance (%)", x = "", fill = "Strain") +
+    bar_layers
+
+p_strain_p
+
+ggsave("analysis_results/2026_practical/strain_barplot_plant.png", p_strain_p,
+       width = 14, height = 5, dpi = 300)
+```
+
+#### Change from the d0 control
+
+```{r}
+#| eval: true
+# One point per replicate
+p_change_h <- df_change |>
+    filter(microbes_used == "h") |>
+    ggplot(aes(x = strain, y = log2_change, colour = strain)) +
+    labs(title = "Human-related strain interactions, change from the d0 control",
+         y = "log2(share / expected start share)", x = "", colour = "Strain") +
+    change_layers
+
+p_change_p <- df_change |>
+    filter(microbes_used == "p") |>
+    ggplot(aes(x = strain, y = log2_change, colour = strain)) +
+    labs(title = "Plant-related strain interactions, change from the d0 control",
+         y = "log2(share / expected start share)", x = "", colour = "Strain") +
+    change_layers
+
+p_change <- p_change_h / p_change_p
+p_change
+
+ggsave("analysis_results/2026_practical/change_from_control.png", p_change,
+       width = 14, height = 9, dpi = 300)
+```
+
+#### 16S copy number
+
+```{r}
+#| eval: true
+# Plot human samples: top row reads, bottom row reads / 16S copies
+p_copy_bar <- ggplot(df_copy_h, aes(x = barcode, y = rel_abundance)) +
+    geom_col(aes(fill = genus), width = 0.95) +
+    scale_fill_manual(values = genus_colours) +
+    scale_y_continuous(breaks = seq(0, 100, 25), expand = expansion(mult = c(0, 0.02))) +
+    facet_grid(rows = vars(measure), cols = vars(community_label), scales = "free_x", space = "free_x") +
+    labs(title = "Human-related strain interactions, with and without 16S copy number correction",
+         y = "Relative abundance (%)", x = "", fill = "Genus") +
+    guides(fill = guide_legend(reverse = TRUE)) +
+    theme_classic() +
+    theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1))
+
+p_copy_bar
+
+ggsave("analysis_results/2026_practical/copy_number_barplot_h.png", p_copy_bar,
+       width = 14, height = 8, dpi = 300)
+
+# For the slide: two bars per barcode, reads and reads / 16S copies.
+# Labels only for segments above 3%. The legend shows only the four human strains:
+# Streptococcus stays in, although the control has no Streptococcus reads
+p_copy_slide <- ggplot(df_copy_slide, aes(x = measure, y = rel_abundance, fill = genus)) +
+    geom_col(width = 0.9) +
+    geom_text(aes(label = if_else(rel_abundance > 3, as.character(round(rel_abundance)), "")),
+              position = position_stack(vjust = 0.5), size = 3.5) +
+    scale_fill_manual(values = genus_colours,
+                      breaks = c("Lactococcus", "Bacillus", "Escherichia", "Streptococcus")) +
+    scale_x_discrete(labels = c("reads" = "reads", "reads / 16S copies" = "reads /\n16S copies")) +
+    scale_y_continuous(breaks = seq(0, 100, 25), expand = expansion(mult = c(0, 0.02))) +
+    facet_grid(cols = vars(community, barcode)) +
+    labs(title = "Control and YT_c1, with and without 16S copy number correction",
+         y = "Relative abundance (%)", x = "", fill = "Genus") +
+    theme_classic()
+
+p_copy_slide
+
+ggsave("analysis_results/2026_practical/copy_number_slide.png", p_copy_slide,
+       width = 10, height = 5, dpi = 300)
+```
+
+Notes:
+
+- Controls not at equal levels and not all strains present
+  - They don't amplify well
+  - Something went wrong preparing the controls
+- MM_c1 and MM_c3 there seems to be a mixup of labels (bc08 should have no Bacillus, so it might be mixed up with bc_11)
+- E.coli seems to out grow everything with the expection of YT_c1. MRS uses the same strain combo, the difference seems to be that LL was incoculated 1h before in YT
+- Pseudomonas seems to outgrow everything in the plant-related interactions (but not its already dominant in the control)
+  - About 4.5% of the Pseudomonas reads go to Root401 in every community without Root401 (EEA_c1, EEA_c3, TJ_c2). This is probably the rate at which the mapping confuses the two strains
+  - The ~4.5% Root401 band is visible in EEA_c1, EEA_c3 and TJ_c2. None of these communities contains Root401. 
+  - TJ_c1 is about 63% LjRoot59. The lab file lists no Lj59 for this community.
+- Copy number has a minor effect: 
+  - Correction changes Bacillus against the other strains by a factor 6/10, so it looses 40% relative to other strains for every sample 
+  - The effect is small when Bacillus is mostly absent or when it dominates. It is largest when Bacillus is somewhere in the middle, roughly 25 to 80% of the reads because that is the only range were the factor makes the values move a lot
+
+
+## Prepare data for the students
+
+### Long count tables
+
+```{r}
+#| eval: true
+# Two files, one row per barcode and strain:
+# - counts_long_strain.tsv: for the students, together with samples.tsv, communities.tsv and strains.tsv
+#   Only columns from the sequencing and the reference, so stays correct when metadata.csv changes
+# - counts_long_strain_annotated.tsv: for reference, with sample information and whether the lab
+#   added the strain. Taken from metadata.csv: need to write again when metadata.csv changes
+# One file, one row per barcode and added strain:
+# - strains_added.tsv: for reference, the strains and ratios from metadata.csv in long format.
+#   Taken from metadata.csv: write it again when metadata.csv changes
+
+# Both counts files start from df_strain_all, so barcodes in metadata.csv without reads have a row for each strain
+# with 0 counts, and every student finds their barcode in the table
+
+# 1. Which strains the lab added to which sample, one row per sample and strain
+strains_added <- df_members |>
+    select(barcode, strain_id) |>
+    mutate(added = TRUE)
+
+# 2. Put things together
+# Strains that are not in metadata.csv (unassigned, strains in the reference that no group used) keep their ID as name
+df_long <- df_strain_all |>
+    left_join(strains_added, by = c("barcode", "strain_id")) |>
+    mutate(strain_lab = if_else(is.na(strain_lab), strain_id, strain_lab),
+           added = replace_na(added, FALSE)) |>
+    select(barcode, microbes_used, groupID, community,
+           strain_id, strain_lab, genus, added, counts) |>
+    arrange(barcode, desc(added), strain_id)
+
+write_tsv(df_long, "analysis_results/2026_practical/tables/counts_long_strain_annotated.tsv")
+
+# 3. Student version: without the columns from metadata.csv
+df_long_students <- df_long |>
+    select(barcode, strain_id, strain_lab, genus, counts) |>
+    arrange(barcode, strain_id)
+
+write_tsv(df_long_students, "analysis_results/2026_practical/tables/counts_long_strain.tsv")
+
+# 4. Strains and inoculation ratios per barcode, from df_members.
+# The plant rows have no ratio in metadata.csv, so they get 1 for each strain (see "Prepare sample sheets").
+# community_label is left out: it holds a line break for the plot strip labels
+df_members_out <- df_members |>
+    select(barcode, microbes_used, groupID, community,
+           strain_id, strain_lab, strain, ratio) |>
+    arrange(barcode, strain_id)
+
+write_tsv(df_members_out, "analysis_results/2026_practical/tables/strains_added.tsv")
+
+# Checks for a human to read
+# strains_added.tsv: one row per barcode and added strain, same number as the added rows in the annotated table
+nrow(df_members_out)
+sum(df_long$added)
+
+# Rows: barcodes in metadata.csv x strains (incl. unassigned)
+# 48 barcodes, 10 strains (as expected)
+nrow(df_long)
+n_distinct(df_long$barcode)
+n_distinct(df_long$strain_id)
+
+# Student version: same number of rows and the same total reads as the annotated version
+nrow(df_long_students)
+sum(df_long_students$counts)
+sum(df_long$counts)
+
+# Total reads per barcode: long table next to the genus table, the numbers should be the same.
+# Barcodes without reads: 0 in the long table, NA in the genus table
+totals_long <- df_long |>
+    group_by(barcode) |>
+    summarise(total_long = sum(counts))
+
+totals_genus <- df_genus |>
+    group_by(barcode) |>
+    summarise(total_genus = sum(counts))
+
+left_join(totals_long, totals_genus, by = "barcode")
+
+# Added strains per barcode: should match the number of strains in metadata.csv
+df_long |>
+    filter(added) |>
+    count(barcode, name = "strains_added")
+```
+
+### Sample tables
+
+```{r}
+#| eval: true
+# Three files with the sample information, one value per cell. Shared columns link them:
+# - samples.tsv: one row per barcode. barcode links to the count tables, community to communities.tsv
+# - communities.tsv: one row per strain in each community, with its inoculation ratio.
+#   strain_lab links to strains.tsv
+# - strains.tsv: one row per strain in the reference, also the strains no group used (reads can map to them)
+#   strain_id links to the count tables (tname without the _1/_2 suffix)
+# Taken from metadata.csv: write them again when metadata.csv changes
+
+# 1. Samples, one row per barcode
+# condition is split: pH gets its own column, the other conditions go to note
+# pH is text, not a number: one value is the range 5-6
+samples_out <- mapping |>
+    mutate(microbes_used = if_else(microbes_used == "h", "human", "plant"),
+           pH = if_else(str_detect(condition, "^pH "), str_remove(condition, "^pH "), NA),
+           note = case_when(
+               community == "YT_c1"  ~ "LL inoculated 1 h before SS, EC and BS",
+               community == "ctrl_h" ~ "control: all strains mixed at day 0, not grown",
+               community == "ctrl_p" ~ "control: all strains mixed at day 0, not grown",
+               TRUE ~ NA)) |>
+    select(barcode = unique_barcode, microbes_used, groupID, community,
+           replicate, day = d, lab_sample_ID, pH, temperature_C, note)
+
+# 2. Communities, one row per strain in each community (the replicates share their strains)
+# The plant groups gave no ratios, so their strains get NA 
+# The plant control is the exception: 1:1:1:1:1 (comment from course coordinator)
+# Not the same as df_members and strains_added.tsv, which use 1 for the plant strains
+# Same trick as in df_members (see "Prepare sample sheets"), but with NA instead of 1
+communities_out <- mapping |>
+    distinct(community, strains_lab, ratio) |>
+    mutate(n_strains = str_count(strains_lab, ";") + 1,
+           ratio = if_else(is.na(ratio),
+                           str_c(str_dup("NA:", n_strains - 1), "NA"),
+                           ratio)) |>
+    separate_rows(strains_lab, ratio, sep = "[;:]") |>
+    mutate(ratio = as.numeric(na_if(ratio, "NA"))) |>
+    select(community, strain_lab = strains_lab, ratio)
+
+# 3. Strains, one row per strain in the reference
+# The full lab names are in the strain list of the course (data/strains_2026.tsv in the teaching repo)
+# strain_lab is NA for the strains that no group used. copies_16S: from data/16S_copy_number_2026.csv
+strain_list <- read_tsv("https://raw.githubusercontent.com/ndombrowski/MicEco_teaching_material/refs/heads/main/data/strains_2026.tsv")
+
+strains_out <- strain_list |>
+    mutate(strain_id = str_remove(genome_accession_used, "\\.[0-9]+$"),
+           microbes_used = if_else(group == "human", "human", "plant")) |>
+    left_join(distinct(strain_names, strain_id, strain_lab), by = "strain_id") |>
+    left_join(copies, by = "strain_id") |>
+    select(strain_lab, strain_id, genus, microbes_used, role = role_2026,
+           copies_16S = copies, lab_name = strain_name_from_lab)
+
+write_tsv(samples_out, "analysis_results/2026_practical/tables/samples.tsv")
+write_tsv(communities_out, "analysis_results/2026_practical/tables/communities.tsv")
+write_tsv(strains_out, "analysis_results/2026_practical/tables/strains.tsv")
+
+# 48 rows, one per barcode in metadata.csv
+nrow(samples_out)
+
+# communities.tsv: 17 communities, 53 rows. Each strain once per community (expect 0 rows)
+n_distinct(communities_out$community)
+nrow(communities_out)
+communities_out |>
+    count(community, strain_lab) |>
+    filter(n > 1)
+
+# strains.tsv: 12 strains, each with a 16S copy number (0 NA)
+nrow(strains_out)
+sum(is.na(strains_out$copies_16S))
+
+# Every strain in communities.tsv is in strains.tsv (0 rows)
+anti_join(communities_out, strains_out, by = "strain_lab")
+
+# Every strain ID in the count table is in strains.tsv (expect only unassigned)
+anti_join(distinct(df_strain, strain_id), strains_out, by = "strain_id")
+
+# Values per column: a typo should show up as an extra row
+samples_out |>
+    count(microbes_used, groupID, replicate, day, pH, temperature_C)
+```
